@@ -1,0 +1,26 @@
+# Evenkeel FM1 0.9.0: the new engines' waves (engine/evkp_models.h: Analog, Morph, Drum), after the 32 the ROM has
+# (157-188): wave number | name | type | twelve settings | level (half dB: every model wave at the same loudness, its loudest 100 ms at -24 dB on one element at C4 (0.9.1)). Source "Models", waves 33-56.
+189 | Saw Lead     | analog | 0 0 0 0 200 60 0 0 0 0 60 0          | 6
+190 | Square Lead  | analog | 1 0 0 0 150 40 2 0 0 0 40 0          | 1
+191 | PWM Pad      | analog | 2 60 180 60 160 80 0 0 0 0 80 0      | 4
+192 | Saw Stack    | analog | 4 160 0 0 0 0 0 0 0 0 40 0           | 10
+193 | Sync Lead    | analog | 0 0 0 0 255 0 0 150 0 0 30 0         | 6
+194 | Sub Bass     | analog | 1 0 0 0 0 0 0 0 220 0 20 0           | 0
+195 | Tri Flute    | analog | 3 0 0 0 0 0 0 0 0 40 30 0            | 13
+196 | Analog Brass | analog | 0 0 0 0 220 90 0 0 60 0 50 0         | 5
+197 | Morph Voice  | morph  | 5 13 0 255 40 30 100 0 0 0 0 0       | 15
+198 | Morph Keys   | morph  | 25 22 200 0 20 0 0 60 0 0 0 0        | 22
+199 | Morph Pulse  | morph  | 31 19 0 128 1 120 60 0 0 0 0 0       | 16
+200 | Morph Organ  | morph  | 9 2 64 128 1 60 140 80 0 0 0 0       | 18
+201 | Morph Bass   | morph  | 26 10 0 128 1 0 0 200 0 0 0 0        | 19
+202 | Morph Sweep  | morph  | 16 15 0 255 100 20 40 0 0 0 0 0      | 17
+203 | Kick         | drum   | 0 128 80 60 80 150 0 0 0 0 0 0       | 4
+204 | Deep Kick    | drum   | 0 100 170 40 40 110 0 0 0 0 0 0      | 5
+205 | Snare        | drum   | 1 128 70 120 100 0 0 120 0 0 0 0     | 11
+206 | Snappy Snare | drum   | 1 140 60 200 180 0 0 200 0 0 0 0     | 7
+207 | Tuned Tom    | drum   | 2 128 90 80 60 90 255 0 0 0 0 0      | 2
+208 | Closed Hat   | drum   | 3 128 60 150 0 0 0 80 0 0 0 0        | 38
+209 | Open Hat     | drum   | 4 128 140 150 0 0 0 80 0 0 0 0       | 24
+210 | Clap         | drum   | 5 128 120 120 200 0 0 0 0 0 0 0      | -6
+211 | Rim          | drum   | 6 128 60 0 120 0 0 0 0 0 0 0         | 15
+212 | Cowbell      | drum   | 7 128 110 100 0 0 0 0 0 0 0 0        | -19

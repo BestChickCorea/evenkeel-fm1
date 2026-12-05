@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Evenkeel FM1</title>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-Evenkeel-FM1-JieLi-SDK-exception
+     The Evenkeel FM1 page: installs the firmware on an M-VAVE FM-1 from the browser (Web MIDI), sends its sounds,
+     backs up and restores. Built by web/installer/make_site.py (the package and the sounds are inside). -->
+<style>
+/* VOICE everyday tool for a synth owner, calm and sure
+   IDEA the FM-1's own screen: its dark glass, its cards with a coloured square, its mode colours
+   PICTURE the install as the panel would show it: four steps lit one after another, a bar under the live one
+   COLOUR ground #080c10, ink #f0f0f0, purple #b084f8 (EDIT), green #38d098, coral #f86848, amber #f8c038
+   TYPE DejaVu-like system sans for text, a serif bold for figures (as the panel's values)
+   LAYOUT laptop: title and status left, the step panel right; phone: stacked, the panel under the title */
+:root { --bg: #080c10; --card: #182028; --line: #283038; --ink: #f0f0f0; --mute: #8894a0; --pur: #b084f8; --grn: #38d098;
+        --red: #f86848; --amb: #f8c038; --blu: #48a8f8; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding-left: max(5vw, 16px, env(safe-area-inset-left, 0px));
+       padding-right: max(5vw, 16px, env(safe-area-inset-right, 0px)); padding-block: 40px 64px; }
+.wrap { max-width: 1120px; margin: 0 auto; }
+header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: 40px; align-items: start; }
+@media (max-width: 760px) { header { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
+.chip { display: inline-block; background: var(--pur); color: var(--bg); font-weight: 600; font-size: 13px; padding: 2px 8px; border-radius: 4px; letter-spacing: .02em; }
+h1 { font-size: clamp(36px, 6vw, 52px); line-height: 1.05; letter-spacing: -.02em; margin: 14px 0 12px; }
+.lede { color: #c8ccd4; font-size: 17px; max-width: 34em; margin: 0 0 20px; }
+.warn { border-left: 3px solid var(--amb); background: #1a1710; color: #e8dcc0; padding: 10px 14px; border-radius: 0 6px 6px 0; font-size: 14.5px; max-width: 36em; }
+.warn b { color: var(--amb); }
+/* the panel: the FM-1's screen */
+.panel { background: #0b1016; border: 1px solid var(--line); border-radius: 14px; padding: 14px; box-shadow: 0 20px 60px #0008; }
+.ph { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); padding: 2px 4px 10px; margin-bottom: 12px; font-size: 14px; }
+.ph .who { color: var(--ink); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); flex: none; }
+.ph .dot.on { background: var(--grn); box-shadow: 0 0 8px var(--grn); }
+.steps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.step { background: var(--card); border-radius: 6px; padding: 10px 12px 12px; min-width: 0; }
+.step .lab { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 13px; }
+.step .sq { width: 7px; height: 7px; flex: none; }
+.step .val { font: 700 19px/1.3 Georgia, "DejaVu Serif", serif; margin: 6px 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; transition: width .2s; }
+.step.live { outline: 1px solid #ffffff22; }
+.step.done .val::after { content: " \2713"; color: var(--grn); }
+.load { white-space: pre-line; font-size: 13px; color: var(--mute); margin: 2px 4px; font-variant-numeric: tabular-nums; }
+.msg { min-height: 1.5em; font-size: 14px; color: var(--mute); margin: 12px 4px 2px; }
+.msg.bad { color: var(--red); }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+button { font: 600 15px system-ui, sans-serif; border: 0; border-radius: 8px; padding: 11px 16px; cursor: pointer; color: var(--bg); background: var(--ink); }
+button.main { background: var(--pur); }
+button.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+button:disabled { opacity: .4; cursor: default; }
+main { margin-top: 56px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
+@media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
+section h2 { font-size: 19px; margin: 0 0 8px; letter-spacing: -.01em; }
+section h2 .k { display: inline-block; width: 8px; height: 8px; margin-right: 8px; vertical-align: 2px; }
+section p, section li { color: #c8ccd4; font-size: 15px; }
+section ol, section ul { padding-left: 1.2em; margin: 6px 0; }
+kbd { font: 13px ui-monospace, monospace; background: var(--card); border-radius: 4px; padding: 1px 5px; }
+a { color: var(--blu); }
+footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 18px; color: var(--mute); font-size: 13.5px; }
+footer code { font-size: 12px; word-break: break-all; }
+input[type=file] { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <span class="chip">EVENKEEL FM1 @VERSION@</span>
+    <h1>A full FM workstation inside the FM-1</h1>
+    <p class="lede">Firmware for the M-VAVE FM-1: six-operator FM and sample voices, multis and effects, model synths, an arpeggiator and a step sequencer, on the FM-1's own keys and screen. Install it from here in Chrome or Edge: no tools, nothing to hold at power-on.</p>
+    <p class="warn"><b>Not yet tried on a real FM-1.</b> This build has passed its tests in the emulator and against a simulated FM-1, but no unit has run it yet. If you're the first, you can always go back: any FM-1 installer puts another firmware on, and two failed starts in a row drop the FM-1 into its update mode.</p>
+  </div>
+  <div class="panel" aria-live="polite">
+    <div class="ph"><span class="dot" id="dot"></span><span class="who" id="who">No FM-1 connected</span></div>
+    <div class="steps">
+      <div class="step" id="s0"><div class="lab"><span class="sq" style="background:var(--red)"></span>Connect</div><div class="val" id="v0">Waiting</div><div class="bar"><i style="background:var(--red)"></i></div></div>
+      <div class="step" id="s1"><div class="lab"><span class="sq" style="background:var(--amb)"></span>Check</div><div class="val" id="v1">-</div><div class="bar"><i style="background:var(--amb)"></i></div></div>
+      <div class="step" id="s2"><div class="lab"><span class="sq" style="background:var(--grn)"></span>Write</div><div class="val" id="v2">-</div><div class="bar"><i style="background:var(--grn)"></i></div></div>
+      <div class="step" id="s3"><div class="lab"><span class="sq" style="background:var(--blu)"></span>Sounds</div><div class="val" id="v3">-</div><div class="bar"><i style="background:var(--blu)"></i></div></div>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="load" id="load" hidden></div>
+    <div class="btns">
+      <button class="main" id="connect">Connect FM-1</button>
+      <button class="main" id="install" disabled>Install Evenkeel FM1</button>
+      <button id="sounds" disabled>Send the sounds</button>
+      <button class="ghost" id="backup" disabled>Back up</button>
+      <button class="ghost" id="restore" disabled>Restore</button>
+      <button class="ghost" id="rescue" hidden>Rescue mode</button>
+      <input type="file" id="restoreFile" accept=".fm1">
+    </div>
+  </div>
+</header>
+
+<main>
+  <section>
+    <h2><span class="k" style="background:var(--red)"></span>Before you start</h2>
+    <ul>
+      <li>Chrome or Edge on a computer (they have Web MIDI). Allow MIDI when it asks.</li>
+      <li>A USB cable that carries data, straight into the computer (no hub).</li>
+      <li>Close anything else that uses the FM-1 (a DAW, another installer's tab).</li>
+      <li>Want a copy of the stock firmware first? Read it out with <a href="https://github.com/jvitkauskas/m-flasher">M-Flasher</a>: this page can't.</li>
+      <li>Try it before you install: the <a href="Evenkeel FM1 Emulator.html">emulator</a> runs the same firmware in the browser.</li>
+    </ul>
+  </section>
+  <section>
+    <h2><span class="k" style="background:var(--grn)"></span>What happens</h2>
+    <ol>
+      <li><b>Connect</b> finds the FM-1 and asks what it runs.</li>
+      <li><b>Install</b>: the FM-1 checks the package, restarts into its update mode and writes it (about a minute). Don't unplug it.</li>
+      <li><b>Sounds</b>: half of the sample waves don't fit the package; the page sends them next (about half a minute). Until they're there, those waves are silent.</li>
+      <li>Your voices, multis, settings and patterns stay on the FM-1 through updates. <b>Back up</b> saves them to a file (the emulator opens it too).</li>
+    </ol>
+  </section>
+  <section>
+    <h2><span class="k" style="background:var(--blu)"></span>Going back, or if it goes wrong</h2>
+    <ul>
+      <li>Any FM-1 installer can replace Evenkeel: <a href="https://thefirmwarehub.com/">The Firmware Hub</a> has M-VAVE's official V15 and the other firmwares.</li>
+      <li>Install cut off? Connect and install again: the FM-1 waits in update mode until it's done.</li>
+      <li>Won't start? After two failed starts it drops into update mode by itself. If no installer finds it, see the <a href="https://thefirmwarehub.com/tools/rescue/">FM-1 rescue page</a>.</li>
+      <li>"Flash locked"? Evenkeel couldn't confirm the FM-1's flash chip, so it stores nothing. Evenkeel 0.7.5 and later still take an update then; 0.7.4 doesn't, so put it into <b>Rescue mode</b> and run a rescue tool to go back to the stock firmware, then install again from here.</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  Evenkeel FM1 is free software (AGPL-3.0). Its hardware layer is <a href="https://github.com/hugelton/felucca-bsp">felucca-bsp</a> (MPL-2.0); the package carries three files of JieLi's AC79 SDK (Apache-2.0). The panel's lettering is drawn from the DejaVu fonts (free licence, Bitstream Vera's terms: its text is in the release folder's LICENSES). The sounds are CC0 (Versilian Studios, Karoryfer, FreePats, Adventure Kid Waveforms, Evenkeel's own), with some recordings from the University of Iowa Electronic Music Studios' Musical Instrument Samples (free for any use: LICENSES/UIowa-MIS.txt). Unofficial: not made or endorsed by M-VAVE or Yamaha.<br>
+  Package <code>@PRODUCT@</code>, SHA-256 <code>@SHA@</code>
+</footer>
+</div>
+
+<script type="module">
+@LINK@
+
+const PKG_B64 = "@PKG@", TAIL_B64 = "@TAIL@";
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const $ = id => document.getElementById(id);
+let access = null, dev = null, busy = false, evk = null;
+
+function msg(t, bad) { $('msg').textContent = t || ''; $('msg').classList.toggle('bad', !!bad); }
+function step(k, val, frac, state) {
+  const s = $('s' + k);
+  if (val !== undefined) $('v' + k).textContent = val;
+  if (frac !== undefined) s.querySelector('.bar i').style.width = Math.round(frac * 100) + '%';
+  s.classList.toggle('live', state === 'live'); s.classList.toggle('done', state === 'done');
+}
+function buttons() {
+  const on = !!dev && !busy, isEvk = on && !!evk;
+  $('connect').disabled = busy;
+  $('install').disabled = !on || dev.id.model.replace(/^ota-/, '') !== 'FM-1';
+  $('sounds').disabled = !isEvk || evk.tailOk || !evk.flashOk;
+  $('backup').disabled = !isEvk; $('restore').disabled = !isEvk;
+  /* 0.7.4 turned updates down when its flash check failed: only the chip's rescue mode gets it off */
+  const stuck = isEvk && !evk.flashOk && evk.version === '0.7.4';
+  if (stuck) $('install').disabled = true;
+  $('rescue').hidden = !(isEvk && !evk.flashOk); $('rescue').disabled = !on;
+}
+/* the processor's load, twice a second while nothing else is going on (0.7.6 and later) */
+let polling = false;
+const newer = v => { const [a, b, c] = v.split('.').map(Number); return a > 0 || b > 7 || (b === 7 && c >= 6); };
+setInterval(async () => {
+  if (polling || busy || !dev || !evk || !newer(evk.version)) { if (!evk || !dev) $('load').hidden = true; return; }
+  polling = true;
+  const l = await load(dev.link);
+  polling = false;
+  if (!l || busy) return;
+  $('load').hidden = false;
+  $('load').textContent = (l.twoCores !== undefined ? (l.twoCores ? 'Two cores' : `One core${l.gaveUp ? ` (the second given up: ${['', 'it misread', 'a job came back late', 'barred after a failure, until power-off', 'a fault on it', 'it did not start'][l.gaveUp] || 'reason ' + l.gaveUp})` : ''}`) +
+      ` · the second core's deepest stack ${l.stack1} B of 4352` + (l.fxOff ? ' · EFFECTS OFF (too busy)' : '') + (l.autoLight ? ' · effects at Light (Auto, busy)' : '') + '\n' : '') +
+    `Processor: ${l.peak}% now, ${l.max}% at most · voices ${l.fm} FM + ${l.wm} WM in use, ` +
+    `up to ${l.limitFm} + ${l.limitWm}` + (l.cuts ? ` · cut back ${l.cuts}×` : '') +
+    (l.test ? `\nLoad test at start (one half's time): idle ${l.test.idle}%, C4 ${l.test.c4}%, C6 ${l.test.c6}%, ` +
+      `4 notes ${l.test.four}%, 8 notes ${l.test.eight}%` + (l.test.cores ? `, ${l.test.cores === 2 ? 'both cores' : 'one core'}` : '') +
+      (l.test.vdc14 ? `; clock ${l.test.clockStock ? '360 MHz' : 'not the stock 360 MHz'}${l.test.clockSet === 1 ? ' (raised at start)' : ''}, ` +
+        `supplies VDC14 ${l.test.vdc14}, SYSVDD ${l.test.sysvdd}` : '') : '') +
+    (l.parts ? `\nWhere the time goes (average, % of each half): voices ${l.parts.voices}% on the first core ` +
+      `(FM elements ${l.parts.fm}, sample elements ${l.parts.sample}, single cycles ${l.parts.cycle}, models ${l.parts.model}, ` +
+      `the rest ${Math.max(0, l.parts.voices - l.parts.fm - l.parts.sample - l.parts.cycle - l.parts.model).toFixed(1)}); ` +
+      `effects ${(l.parts.fxMod + l.parts.fxRev + l.parts.fxRest).toFixed(1)}% on the second (modulation ${l.parts.fxMod}, ` +
+      `reverb units ${l.parts.fxRev}${l.parts.fdn !== undefined ? ` of which their networks ${l.parts.fdn}` : ''}, the rest ${l.parts.fxRest}); key scan ${l.parts.keys}% (inside the voices' time)` : '') +
+    (l.fmParts ? `\nInside the FM elements (% of each half): operators' loops ${l.fmParts.ops}, their EGs ${l.fmParts.eg}, control steps ${l.fmParts.ctrl}, ` +
+      `the sum ${l.fmParts.sum}, the output (float, filters, pan) ${l.fmParts.out}, setup ${l.fmParts.setup}` : '') +
+    (l.chip && l.chip.panC !== undefined ? `\nThe hardware loop (rep), at start: ` + (l.chip.diag ?
+      (l.chip.sumOp ? `the operators' sum ${l.chip.repState & 2 ? 'matched C and is in use' : 'differed from C: C kept'}, ${l.chip.panC / 10} cycles an element in C, ${l.chip.panRep / 10} under rep` :
+      `the pan's loop ${l.chip.repState & 1 ? 'matched C and is in use' : 'differed from C: C kept'}, the operators' sum ${l.chip.repState & 2 ? 'matched C and is in use' : 'differed from C: C kept'}`) +
+      `${l.chip.repNested ? ` (then differed with the key scan nesting in: ${l.chip.repNested & 1 ? 'pan ' : ''}${l.chip.repNested & 2 ? 'sum' : ''}, C kept)` : ''}; ` +
+      `tests, the smallest count that differed (0 none): copy ${l.chip.diag[0]}, add in place ${l.chip.diag[1]}, add ${l.chip.diag[2]}, ` +
+      `float multiply ${l.chip.diag[3]}, pan ${l.chip.diag[4]}; a count of 5 ran ${l.chip.diag[5]} times (pan), ${l.chip.diag[6]} (copy), ` +
+      `the count register after ${l.chip.diag[7]}; ` :
+      `${['not used: it differed from the C loops, which stay',
+      'checked against the C loops bit for bit, and in use', 'not used: it matched alone but not with the key scan nesting in; the C loops stay'][l.chip.repState] || '?'}; `) +
+      (l.chip.sumOp ? '' : `the pan's loop ${l.chip.panC} cycles a sample in C, ${l.chip.panRep} under rep; `) + `a 16-bit sum's element ${l.chip.loopC} in C, ` +
+      `${l.chip.loopRep} under rep (in runs of ${l.chip.repRun})` :
+     l.chip ? `\nThe chip (cycles an operation, at start): float multiply-add ${l.chip.fchain}; 16-bit load from RAM ${l.chip.load}, ` +
+      `${l.chip.loadBusy || '-'} with the other core reading RAM; a byte from the flash ${l.chip.flashHit} cached, ` +
+      `${l.chip.flashMiss}${l.chip.flashMiss >= 255 ? '+' : ''} missing the cache; int16 to float and back ${l.chip.cvt}; ` +
+      `a 16-bit sum's element: the compiler's loop ${l.chip.loopC}, the hardware loop (rep) ${l.chip.loopRep >= 25.4 ? 'summed wrong at every count' : l.chip.loopRep}${l.chip.repRun ? ` (in runs of ${l.chip.repRun}, the longest it summed right)` : ''}` : '');
+}, 500);
+function flashNote() {
+  if (!evk || evk.flashOk) return;
+  const old = evk.version === '0.7.4';
+  msg(flashOffText(evk) + (old
+    ? ' Evenkeel 0.7.4 also turns updates down when this happens, so this page can\'t install over it. Rescue mode (the button) hands the FM-1 to a rescue tool: see "If it goes wrong" below.'
+    : ' Installing again is still possible.'), true);
+}
+
+/* a Web MIDI link: the input's SysEx queued, the output to send */
+function makeLink(input, output) {
+  const queue = [], waiters = [];
+  const link = {
+    get lost() { return input.state === 'disconnected' || output.state === 'disconnected'; },
+    send: b => output.send(Array.from(b)),
+    next: ms => queue.length ? Promise.resolve(queue.shift()) : new Promise(res => {
+      const w = v => { clearTimeout(t); res(v); };
+      const t = setTimeout(() => { const i = waiters.indexOf(w); if (i >= 0) waiters.splice(i, 1); res(null); }, Math.max(ms, 0));
+      waiters.push(w);
+    }),
+    close: () => { input.onmidimessage = null; },
+  };
+  input.onmidimessage = e => { if (e.data[0] !== 0xF0) return; const b = new Uint8Array(e.data); if (waiters.length) waiters.shift()(b); else queue.push(b); };
+  return link;
+}
+function pairs() {
+  const outs = [...access.outputs.values()];
+  return [...access.inputs.values()].filter(i => PORT_RE.test(i.name)).map(i => {
+    const o = outs.find(o => o.name === i.name) || outs.find(o => o.name.replace(/\s+\d+$/, '') === i.name.replace(/\s+\d+$/, '')) ||
+              (outs.filter(o => PORT_RE.test(o.name)).length === 1 ? outs.find(o => PORT_RE.test(o.name)) : null);
+    return o ? [i, o] : null;
+  }).filter(Boolean);
+}
+async function find(want = () => true) {
+  for (const [i, o] of pairs()) {
+    const link = makeLink(i, o);
+    const id = await handshake(link, 2);
+    if (id && want(id)) return { link, id, name: i.name };
+    link.close();
+  }
+  return null;
+}
+async function connectAgain(want, ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const d = await find(want);
+    if (d) return d;
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  return null;
+}
+async function refresh() {
+  evk = null;
+  if (!dev) { $('who').textContent = 'No FM-1 connected'; $('dot').classList.remove('on'); step(0, 'Waiting', 0); buttons(); return; }
+  $('dot').classList.add('on');
+  $('who').textContent = `${dev.name}: ${dev.id.text}`;
+  if (!dev.id.loader) {
+    while (polling) await new Promise(r => setTimeout(r, 20));
+    polling = true;
+    try { evk = await info(dev.link); } catch (e) { evk = null; }
+    polling = false;
+  }
+  step(0, evk ? `Evenkeel ${evk.version}` : dev.id.loader ? 'In update mode' : dev.id.text, 1, 'done');
+  if (evk) step(3, evk.tailOk ? 'All there' : evk.flashOk ? 'Not sent yet' : 'Flash locked', evk.tailOk ? 1 : 0, evk.tailOk ? 'done' : '');
+  buttons();
+  flashNote();
+}
+
+$('connect').onclick = async () => {
+  msg('');
+  try {
+    if (!navigator.requestMIDIAccess) throw new Error('This browser has no Web MIDI: use Chrome or Edge.');
+    access = access || await navigator.requestMIDIAccess({ sysex: true });
+  } catch (e) { msg(e.message.includes('denied') || e.name === 'SecurityError' ? 'MIDI was not allowed. Allow it in the address bar, then Connect again.' : e.message, true); return; }
+  busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons(); step(0, 'Looking', 0.3, 'live');
+  if (dev) dev.link.close();
+  dev = await find();
+  busy = false;
+  if (!dev) { step(0, 'Not found', 0); msg('No FM-1 answered. Is it on and plugged in with a data cable? Is another app using it?', true); }
+  await refresh();
+  if (dev && dev.id.loader) msg('The FM-1 is in update mode: an install was cut off. Install again to finish it.');
+};
+
+$('install').onclick = async () => {
+  if (!dev) return;
+  busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons(); msg('Installing: keep the FM-1 plugged in.');
+  for (const k of [1, 2, 3]) step(k, '-', 0, '');
+  try {
+    let reads = 0;
+    const back = await install(dev, b64(PKG_B64), connectAgain, (s, v) => {
+      if (s === 'start') step(1, 'Checking', 0.05, 'live');
+      else if (s === 'check') step(1, 'Checking', Math.min(0.95, (++reads) / 40), 'live');
+      else if (s === 'loader') step(1, 'Restarting', 0.97, 'live');
+      else if (s === 'write') { step(1, 'Package good', 1, 'done'); step(2, `${v}%`, v / 100, v >= 100 ? 'done' : 'live'); }
+      else if (s === 'reboot') step(2, 'Starting', 1, 'live');
+      else if (s === 'done') step(2, 'Installed', 1, 'done');
+    });
+    dev = back; dev.name = dev.name || 'FM-1';
+    await refresh();
+    if (evk && evk.flashOk && !evk.tailOk) await sendSounds();
+    else if (evk && evk.flashOk) msg('Installed.');
+  } catch (e) { msg(e.message, true); dev = null; await refresh(); }
+  busy = false; buttons();
+};
+
+async function sendSounds() {
+  busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons(); msg('Sending the sounds: keep the FM-1 plugged in.');
+  try {
+    await sendTail(dev.link, b64(TAIL_B64), f => step(3, `${Math.round(f * 100)}%`, f, 'live'));
+    step(3, 'All there', 1, 'done');
+    msg('Done. Every wave plays now.');
+  } catch (e) { msg(e.message, true); step(3, 'Not finished', 0, ''); }
+  busy = false; await refresh();
+}
+$('sounds').onclick = sendSounds;
+$('rescue').onclick = () => {
+  if (!dev || !confirm('Put the FM-1 into its rescue mode? It disconnects and waits for a rescue tool, then restarts as it is.')) return;
+  enterRescue(dev.link);
+  msg('Rescue mode: the FM-1 now waits for a rescue tool (fm1_rescue.py, or The Firmware Hub\'s rescue page). If none takes it, it restarts as it was.');
+  dev.link.close(); dev = null; refresh();
+};
+
+$('backup').onclick = async () => {
+  busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons(); msg('Reading the FM-1…');
+  try {
+    const parts = await backup(dev.link, f => msg(`Reading the FM-1… ${Math.round(f * 100)}%`));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([backupFile(parts)]));
+    a.download = 'Evenkeel FM1 backup.fm1'; a.click();
+    msg('Backed up: the internal voices and multis, the settings and the patterns.');
+  } catch (e) { msg(e.message, true); }
+  busy = false; buttons();
+};
+$('restore').onclick = () => $('restoreFile').click();
+$('restoreFile').onchange = async () => {
+  const f = $('restoreFile').files[0]; if (!f) return;
+  busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons();
+  try {
+    const parts = readBackupFile(new Uint8Array(await f.arrayBuffer()));
+    await restore(dev.link, parts, p => msg(`Restoring… ${Math.round(p * 100)}%`));
+    msg('Restored: the FM-1 has the backup\'s voices, multis, settings and patterns.');
+  } catch (e) { msg(e.message, true); }
+  $('restoreFile').value = '';
+  busy = false; buttons();
+};
+buttons();
+</script>
+</body>
+</html>

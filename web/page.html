@@ -1,0 +1,972 @@
+<meta charset="utf-8">
+<title>Evenkeel FM1 Test Bench</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: the instrument on a desk, with the bench's instruments beside it. Left: the FM-1 stand-in (screen, four
+   encoders, keys). Right: what the FM-1 can afford (meters), the quality test of the voice in hand, the voices.
+   One look by choice: a graphite instrument with a blue backlit screen on a pale bench, the same in either theme. */
+:root {
+  --desk: #d9dad6; --desk-ink: #26282b; --desk-soft: #5d6066; --rule: #b9bbb6; --card: #ecedea; --paper: #fff;
+  --body: #2c2f34; --body-hi: #3a3e44; --legend: #b8c0c9; --legend-dim: #7d8690;
+  --lcd: #a9c6dd; --lcd-ink: #10263a; --lcd-dim: #5f7f99;
+  --key-white: #efeee8; --key-black: #1d1f22; --key-down: #7fb7c9;
+  --accent: #2f7f96; --accent-soft: #dce9ee; --good: #3d7a4a; --warn: #a3542a; --mid: #b08a2e;
+  --m1: #2f7f96; --m2: #6a8fb0; --m3: #9aa7b3; --m4: #c9a982;
+  --display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --text: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: light;
+}
+html, body { background: var(--desk); color: var(--desk-ink); }
+body { font-family: var(--text); line-height: 1.45; }
+.page { max-width: 1240px; margin: 0 auto; padding-block: 24px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 20px; }
+header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
+h1 { font-family: var(--display); font-weight: 600; font-size: 2.1rem; letter-spacing: .02em; margin: 0; line-height: 1; text-wrap: balance; }
+.sub { margin: 4px 0 0; color: var(--desk-soft); max-width: 70ch; }
+button { font: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.start { background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 10px 18px; font-weight: 600; }
+.start[data-on="1"] { background: var(--body-hi); }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+@media (max-width: 960px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.left { display: grid; gap: 20px; min-width: 0; }
+
+/* the device */
+.device { background: var(--body); border-radius: 14px; padding: 18px; display: grid; gap: 16px; box-shadow: 0 1px 0 #ffffff55 inset, 0 10px 30px #00000033; }
+.top { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; justify-content: center; }
+.screen { width: min(100%, 360px); aspect-ratio: 1; max-width: 100%; border-radius: 6px; padding: 10px; background: #15181c; box-shadow: 0 0 0 1px #000 inset; box-sizing: border-box; }
+canvas#lcd { width: 100%; height: 100%; display: block; border-radius: 2px; }
+.knobs { display: grid; grid-template-columns: repeat(2, 96px); gap: 14px 18px; }
+@media (max-width: 520px) { .knobs { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; } }
+.knob { display: grid; justify-items: center; gap: 6px; user-select: none; touch-action: none; }
+.knob .cap { width: 64px; height: 64px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #4a4f57, #24272b 70%);
+  box-shadow: 0 2px 4px #0008, 0 0 0 3px #1c1e21; position: relative; cursor: ns-resize; }
+.knob .cap::after { content: ""; position: absolute; left: 50%; top: 6px; width: 3px; height: 16px; margin-left: -1.5px;
+  background: var(--key-down); border-radius: 2px; transform-origin: 50% 26px; transform: rotate(var(--a, -135deg)); }
+.knob label { font-family: var(--display); font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: var(--legend); font-size: .82rem; }
+.knob .val { font-family: var(--mono); font-size: .72rem; color: var(--legend-dim); font-variant-numeric: tabular-nums; min-height: 1em; }
+.keys-row { display: flex; align-items: center; gap: 10px; }
+.oct { display: grid; gap: 6px; }
+.oct button { width: 38px; height: 30px; border-radius: 5px; border: 0; background: var(--body-hi); color: var(--legend); font-family: var(--display); font-size: .9rem; letter-spacing: .08em; }
+.oct span { font-family: var(--mono); font-size: .7rem; color: var(--legend-dim); text-align: center; }
+.keyboard { position: relative; height: 128px; flex: 1; min-width: 0; touch-action: none; user-select: none; }
+.wk, .bk { position: absolute; top: 0; border-radius: 0 0 5px 5px; }
+.wk { background: var(--key-white); height: 100%; box-shadow: inset -1px 0 0 #00000030, inset 0 -4px 0 #00000014; }
+.bk { background: var(--key-black); height: 60%; z-index: 2; box-shadow: inset 0 -3px 0 #ffffff18; }
+.wk.down, .bk.down { background: var(--key-down); }
+.wk em { position: absolute; bottom: 6px; left: 0; right: 0; text-align: center; font: 500 .62rem var(--mono); color: #8b8f94; font-style: normal; }
+.legend { font-family: var(--display); color: var(--legend-dim); letter-spacing: .1em; text-transform: uppercase; font-size: .78rem; display: flex; flex-wrap: wrap; gap: 4px 16px; justify-content: space-between; }
+
+/* panels */
+aside { display: grid; gap: 16px; min-width: 0; }
+.panel { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 14px; display: grid; gap: 12px; min-width: 0; }
+.panel h2 { font-family: var(--display); font-weight: 600; letter-spacing: .1em; text-transform: uppercase; font-size: .95rem; margin: 0; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.panel h2 small { font-family: var(--text); font-weight: 500; letter-spacing: 0; text-transform: none; font-size: .75rem; color: var(--desk-soft); }
+.meter { display: grid; gap: 5px; }
+.meter .row { display: flex; justify-content: space-between; gap: 8px; font-size: .8rem; }
+.meter .row b { font-family: var(--mono); font-weight: 500; font-variant-numeric: tabular-nums; }
+.track { position: relative; height: 10px; border-radius: 5px; background: #d3d5d1; overflow: hidden; display: flex; }
+.track i { display: block; height: 100%; }
+.track .fill { background: var(--accent); transition: width .12s linear; }
+.track .fill.hot { background: var(--mid); } .track .fill.over { background: var(--warn); }
+.track .peak { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--desk-ink); }
+.key { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .72rem; color: var(--desk-soft); }
+.key span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; background: var(--c); vertical-align: 0; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.seg button { border: 1px solid var(--rule); background: var(--paper); border-radius: 5px; padding: 2px 8px; font-family: var(--mono); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.seg button[aria-pressed="true"] { background: var(--desk-ink); color: #fff; border-color: var(--desk-ink); }
+.inline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: .8rem; }
+.tempo { display: inline-flex; align-items: center; gap: 8px; }
+.tempo input { width: 160px; accent-color: var(--accent); }
+.tempo b { font-family: var(--mono); font-weight: 500; font-size: .8rem; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+.partrow { margin-top: 10px; color: var(--legend); font-size: .78rem; }
+.partrow .seg button { min-width: 26px; padding-left: 4px; padding-right: 4px; }
+.list.short { max-height: 260px; }
+table.parts { width: 100%; border-collapse: collapse; font-size: .75rem; margin: 4px 0 12px; font-variant-numeric: tabular-nums; }
+table.parts th { text-align: left; font-weight: 500; color: var(--desk-soft); padding: 3px 6px 3px 0; border-bottom: 1px solid var(--rule); }
+table.parts td { padding: 3px 6px 3px 0; border-bottom: 1px solid var(--rule); font-family: var(--mono); }
+table.parts tr.off td { color: var(--desk-soft); }
+.note { font-size: .75rem; color: var(--desk-soft); margin: 0; }
+/* quality test */
+.fxchain { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: .8rem; font-family: var(--mono); }
+.fxchain span:nth-child(odd) { color: var(--legend-dim, inherit); font-family: var(--display); letter-spacing: .06em; text-transform: uppercase; font-size: .72rem; align-self: center; }
+.qa-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.qa-title strong { font-family: var(--mono); font-size: 1rem; }
+dl.figs { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; font-size: .8rem; }
+dl.figs dt { color: var(--desk-soft); }
+dl.figs dd { margin: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; max-width: 34ch; overflow-wrap: anywhere; }
+dl.figs dd.long { grid-column: 1 / -1; text-align: left; max-width: none; color: var(--desk-soft); font-family: var(--text); }
+.pill { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: .72rem; font-family: var(--mono); }
+.pill.ok { background: #dfeee2; color: var(--good); } .pill.mid { background: #f3ead2; color: #7a5c14; } .pill.bad { background: #f4e0d6; color: var(--warn); }
+.ab { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
+.ab button, .verdict button, .tools button { border: 1px solid var(--rule); background: var(--paper); border-radius: 6px; padding: 7px 10px; font-size: .82rem; }
+.ab button[data-playing="1"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.verdict button[aria-pressed="true"][data-v="ok"] { background: var(--good); color: #fff; border-color: var(--good); }
+.verdict button[aria-pressed="true"][data-v="issue"] { background: var(--warn); color: #fff; border-color: var(--warn); }
+textarea { width: 100%; box-sizing: border-box; min-height: 52px; resize: vertical; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--rule); font: inherit; font-size: .82rem; background: var(--paper); }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }
+.progress { font-size: .8rem; color: var(--desk-soft); font-variant-numeric: tabular-nums; }
+/* voices */
+input[type="search"] { width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--rule); background: var(--paper); font: inherit; }
+.list { max-height: 340px; overflow: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); }
+.list button { display: grid; grid-template-columns: 10px 2.6em minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; text-align: left; border: 0;
+  border-bottom: 1px solid #eef0ec; background: none; padding: 6px 10px; font-size: .85rem; }
+.list button[aria-current="true"] { background: var(--accent-soft); }
+.dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--rule); box-sizing: border-box; }
+.dot.ok { background: var(--good); border-color: var(--good); } .dot.issue { background: var(--warn); border-color: var(--warn); }
+.list .n { font-family: var(--mono); color: var(--desk-soft); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.list .nm { font-family: var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.chips { display: flex; gap: 4px; }
+.chip { font: 500 .62rem var(--mono); padding: 1px 5px; border-radius: 3px; border: 1px solid; }
+.chip.fm { color: #23576a; border-color: #8db7c6; } .chip.smp { color: #6a4a23; border-color: #c9a982; } .chip.dr { color: #4b3a6b; border-color: #b0a2cc; }
+.status { font-size: .8rem; color: var(--desk-soft); margin: 0; min-height: 1.2em; }
+.status.bad { color: var(--warn); }
+.copybox { font: .72rem var(--mono); }
+footer { color: var(--desk-soft); font-size: .8rem; max-width: 90ch; display: grid; gap: 6px; }
+footer p { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .track .fill { transition: none; } }
+</style>
+
+<div class="page">
+  <header>
+    <div>
+      <h1>Evenkeel FM1 Test Bench</h1>
+      <p class="sub">An FM and sample synth (it reads SY77 voice files), in the C the FM-1 will run, inside a model of the FM-1's limits. Play each voice, A/B it against Evenkeel, and mark it before anything goes on the device.</p>
+    </div>
+    <button class="start" id="start" type="button">Start sound</button>
+  </header>
+
+  <div class="main">
+    <div class="left">
+      <section class="device" aria-label="The FM-1 stand-in">
+        <div class="top">
+          <div class="screen"><canvas id="lcd" width="480" height="480" aria-label="Screen"></canvas></div>
+          <div class="knobs">
+            <div class="knob"><div class="cap" id="k1" tabindex="0" role="slider" aria-label="Voice"></div><label for="k1">Voice</label><div class="val" id="k1v"></div></div>
+            <div class="knob"><div class="cap" id="k2" tabindex="0" role="slider" aria-label="Mod wheel"></div><label for="k2">Mod</label><div class="val" id="k2v"></div></div>
+            <div class="knob"><div class="cap" id="k3" tabindex="0" role="slider" aria-label="Volume"></div><label for="k3">Volume</label><div class="val" id="k3v"></div></div>
+            <div class="knob"><div class="cap" id="k4" tabindex="0" role="slider" aria-label="Effects"></div><label for="k4">Effects</label><div class="val" id="k4v"></div></div>
+          </div>
+        </div>
+        <div class="keys-row">
+          <div class="oct"><button type="button" id="octUp" aria-label="Octave up">OCT+</button><span id="octV">C2</span><button type="button" id="octDn" aria-label="Octave down">OCT−</button></div>
+          <div class="keyboard" id="kb" aria-label="Keyboard"></div>
+        </div>
+        <div class="inline partrow" id="partRow" hidden><span>The keys and knobs play part</span><span class="seg" id="partSeg"></span></div>
+        <div class="legend"><span>Computer keys: Z S X D C … (lower) · Q 2 W 3 E … (upper)</span><span id="midiState">MIDI: not connected</span></div>
+      </section>
+
+      <section class="panel" aria-labelledby="arpH">
+        <h2 id="arpH">Arpeggiator <small>an addition</small></h2>
+        <div class="inline"><span>Mode</span><span class="seg" id="arpMode"></span></div>
+        <div class="inline"><span>Step</span><span class="seg" id="arpRate"></span></div>
+        <div class="inline"><span>Octaves</span><span class="seg" id="arpOct"></span></div>
+        <div class="inline"><span>Gate</span><span class="seg" id="arpGate"></span></div>
+        <div class="inline"><span>Latch (keeps playing after you let go)</span><span class="seg" id="arpLatch"></span></div>
+        <div class="inline"><label for="arpBpm">Tempo</label><span class="tempo"><input type="range" id="arpBpm" min="40" max="240" step="1" value="120"><b id="arpBpmV">120</b></span></div>
+        <p class="note">It's set here rather than stored in the voice. The quality test's phrase plays with it off.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="fxH">
+        <h2 id="fxH">Effects <small id="fxWhose"></small></h2>
+        <div id="fxChain" class="fxchain"></div>
+        <p class="note" id="fxNote"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="qaH">
+        <h2 id="qaH">Quality test <small id="progress" class="progress"></small></h2>
+        <div class="qa-title"><strong id="qaName"></strong><span id="qaKind" class="note"></span></div>
+        <dl class="figs" id="figs"></dl>
+        <table class="parts" id="partsTable" hidden></table>
+        <div class="ab">
+          <button type="button" id="playPocket">Play: FM1</button>
+          <button type="button" id="playRef">Play: Evenkeel</button>
+          <button type="button" id="stopAB" aria-label="Stop">Stop</button>
+        </div>
+        <p class="note"><span id="abNote"></span> A quiet one is played louder on both sides alike, so it's as easy to judge as the rest: <span id="abLevel"></span></p>
+        <div class="verdict">
+          <button type="button" data-v="ok" aria-pressed="false">Sounds right</button>
+          <button type="button" data-v="issue" aria-pressed="false">Something's off</button>
+        </div>
+        <label class="note" for="qaNote">What's off (kept with it)</label>
+        <textarea id="qaNote" placeholder="e.g. the attack is softer than Evenkeel's; tail cuts short"></textarea>
+        <div class="tools">
+          <button type="button" id="nextUnchecked">Next to check</button>
+          <button type="button" id="copyReport">Copy report for Claude</button>
+        </div>
+        <details>
+          <summary class="note">Bring back marks from an earlier report</summary>
+          <textarea id="restoreBox" class="copybox" aria-label="Paste a report"></textarea>
+          <div class="tools"><span class="note">Paste a report this page copied, then</span><button type="button" id="restoreApply">Bring back these marks</button></div>
+        </details>
+        <textarea id="copyBox" class="copybox" readonly hidden aria-label="Report"></textarea>
+        <p class="status" id="abStatus"></p>
+      </section>
+    </div>
+
+    <aside>
+      <section class="panel" aria-labelledby="budgetH">
+        <h2 id="budgetH">What the FM-1 can afford <small>estimates</small></h2>
+        <div class="meter">
+          <div class="row"><span>Processing, now · busiest block</span><b id="loadText">0% · 0%</b></div>
+          <div class="track" id="loadTrack"><i class="fill" id="loadFill"></i><i class="peak" id="loadPeak"></i></div>
+        </div>
+        <div class="meter">
+          <div class="row"><span>FM element voices</span><b id="fmText">0 of 16</b></div>
+          <div class="track"><i class="fill" id="fmFill"></i></div>
+          <div class="inline"><span class="note">Limit</span><span class="seg" id="fmSeg"></span></div>
+        </div>
+        <div class="meter">
+          <div class="row"><span>Sample element voices</span><b id="wmText">0 of 16</b></div>
+          <div class="track"><i class="fill" id="wmFill"></i></div>
+          <div class="inline"><span class="note">Limit</span><span class="seg" id="wmSeg"></span></div>
+        </div>
+        <div class="inline"><span>Skip silent work (operators, open filters, faded tails)</span><span class="seg" id="saveSeg"></span></div>
+        <div class="meter">
+          <div class="row"><span>Working memory</span><b id="ramText"></b></div>
+          <div class="track" id="ramTrack"></div>
+          <div class="key" id="ramKey"></div>
+        </div>
+        <div class="meter">
+          <div class="row"><span>Flash</span><b id="flashText"></b></div>
+          <div class="track" id="flashTrack"></div>
+          <div class="key" id="flashKey"></div>
+        </div>
+        <p class="note">The classic hardware limit is 16 FM + 16 sample element voices. Processing is a model until it's measured on your FM-1: it assumes one FM element costs what one of the FM-1's own DX7 notes does (about 5% of the chip). Pieces marked "est." aren't built yet.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="voicesH">
+        <h2 id="voicesH">Voices <small id="voiceCount"></small></h2>
+        <input type="search" id="find" placeholder="Find a voice" aria-label="Find a voice">
+        <label class="inline"><span>Only voices marked "Something's off"</span><input type="checkbox" id="onlyIssues"></label>
+        <div class="list" id="list" role="list"></div>
+        <p class="status" id="status"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="multisH">
+        <h2 id="multisH">Multis <small id="multiCount"></small></h2>
+        <div class="list short" id="mlist" role="list"></div>
+        <p class="note">A multi plays 16 parts at once, one a MIDI channel, sharing the 16 FM + 16 sample element voices. Its quality test plays the disk's own song through it.</p>
+      </section>
+    </aside>
+  </div>
+
+  <footer>
+    <p>The sample waves are recordings from Versilian Studios' Versilian Community Sample Library and VSCO 2 Community Edition (both CC0), and Evenkeel's own synthesised waves where those have nothing fitting.</p>
+    <p>Multi mode, since 0.4: pick a multi (under Voices) and its 16 parts share the element voices, each on its own MIDI channel; the keys and knobs play the part you choose. Parts on card or preset voices are silent here: the bank holds your disks' own voices.</p>
+    <p>Effects, since 0.6: each voice and each multi plays through its own effects (both modulation units, both reverb units, the three routings and the stereo mixes), ported from Evenkeel's; the Effects knob switches them off and on. The reverbs proper run at half the sample rate to fit the FM-1's memory (their tails stop at 11 kHz), and so do the longest delays.</p>
+    <p>In since 0.2: portamento (CC 65 switches it), micro tuning, sample elements playing the FM element ("waveform = FM"), and the arpeggiator. Still left out on this bench, as on the device so far: the mod matrix and wave unison.</p>
+    <p>Evenkeel FM1 is not affiliated with, made or endorsed by Yamaha or M-VAVE. SY77 is a Yamaha product name, used here only to say which voice files it reads.</p>
+    <p>Figures in the quality test come from rendering each voice both ways on a desktop computer: "engine" compares the two engines on the same FM1 waves; "as heard" compares against Evenkeel playing the same recordings in full.</p>
+  </footer>
+</div>
+
+<script>
+const WASM_B64 = "/*WASM_B64*/", ROM_B64 = "/*ROM_B64*/", BANK_B64 = "/*BANK_B64*/";
+const REPORT = /*REPORT_JSON*/;
+const MULTI_REPORT = /*MULTIS_JSON*/;      /* tools/pocket_multi_test: each multi on its disk's song */
+const SONGS = /*SONGS_JSON*/;              /* each disk's song: [seconds, channel, kind, a, b] (kind 0 on, 1 off, 2 cc, 3 bend, 4 pressure) */
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const wasmBytes = b64(WASM_B64), rom = b64(ROM_B64), bank = b64(BANK_B64);
+/* the SY77 memories the bank came from (disk images' first 0xFE00 bytes), kept as the FM-1 keeps them: voices and
+   multis play unpacked from these, as on the device */
+const IMAGES = (/*IMAGES_B64*/).map(b64);
+const reportBy = new Map(REPORT.map(r => [r.n, r]));
+const multiReportBy = new Map(MULTI_REPORT.map(r => [r.n, r]));
+
+/* ---- the bank: "EKPB" u16 version u16 voices u16 voice size u16 multis, then the voices, then the multis (engine/evkp.h) ---- */
+const dv = new DataView(bank.buffer);
+const VCOUNT = dv.getUint16(6, true), VSIZE = dv.getUint16(8, true), MCOUNT = bank[4] >= 2 ? dv.getUint16(10, true) : 0;
+const OFF_ELEMS = 38, ELEM = /*ELEM_SIZE*/, MSIZE = /*MULTI_SIZE*/;   /* (the engine's struct sizes, put in by make_page) */
+const voices = [];
+for (let i = 0; i < VCOUNT; ++i) {
+  const o = 12 + i * VSIZE, b = bank.subarray(o, o + VSIZE);
+  let name = ""; for (let k = 0; k < 11 && b[k]; ++k) name += String.fromCharCode(b[k]);
+  const drums = b[12] !== 0, ne = b[15];
+  const types = [], algs = [];
+  for (let e = 0; e < (drums ? 0 : ne); ++e) { types.push(b[OFF_ELEMS + e * ELEM]); algs.push(b[OFF_ELEMS + e * ELEM + 9]); }
+  voices.push({ i, name: name.trimEnd(), drums, types, algs, bytes: b });
+}
+const multis = [];
+for (let k = 0; k < MCOUNT; ++k) {
+  const o = 12 + VCOUNT * VSIZE + k * MSIZE, b = bank.subarray(o, o + MSIZE);
+  let name = ""; for (let j = 0; j < 12 && b[j]; ++j) name += String.fromCharCode(b[j]);
+  const parts = [];
+  for (let c = 0; c < 16; ++c) {
+    const q = 12 + 8 * c, v = b[q] | b[q + 1] << 8;
+    parts.push({ voice: v === 0xffff ? -1 : v, volume: b[q + 2], pan: b[q + 3], tune: (b[q + 4] << 24) >> 24, shift: (b[q + 5] << 24) >> 24, outputs: b[q + 6] });
+  }
+  multis.push({ k, name: name.trim() || '(no name)', parts });
+}
+
+/* ---- the test phrase: the same events as the desktop renders (tools/pocket_render.h) ---- */
+/* events: [seconds, channel, kind, a, b]; kind 0 note on (a note, b velocity), 1 note off, 2 controller, 3 bend, 4 pressure */
+function phrase(drums) {
+  const ev = [], on = (t, n) => ev.push([t, 0, 0, n, 100]), off = (t, n) => ev.push([t, 0, 1, n, 0]);
+  if (drums) for (let k = 0; k < 24; ++k) { on(0.2 * k, 36 + k); off(0.2 * k + 0.15, 36 + k); }
+  else {
+    const arp = [48, 52, 55, 60, 64, 67, 72];
+    arp.forEach((n, k) => { on(0.3 * k, n); off(0.3 * k + 0.27, n); });
+    for (const n of [48, 55, 60, 64]) { on(2.3, n); off(4.1, n); }
+  }
+  ev.sort((a, b) => a[0] - b[0]);
+  return { ev, end: drums ? 5.8 : 5.6 };
+}
+
+/* ---- the engine on the audio thread ---- */
+/* What the engine does with each message, and the sequencer (the A/B's phrase, a song): the same code on the audio
+   thread and, where there is none, on the page */
+const ENGINE = `
+function handle(x, m, st) {
+  if (m.type === 'voice') { if (!(m.d >= 0 && x.vf_voice(m.d, m.k))) x.set_voice(m.i); }
+  else if (m.type === 'multi') { if (!(m.d >= 0 && x.vf_multi(m.d, m.k))) x.set_multi(m.k); }
+  else if (m.type === 'on') x.note_on(m.ch, m.n, m.v);
+  else if (m.type === 'off') x.note_off(m.ch, m.n);
+  else if (m.type === 'cc') x.controller(m.ch, m.c, m.v);
+  else if (m.type === 'bend') x.pitch_bend(m.ch, m.v);
+  else if (m.type === 'limits') x.set_limits(m.fm, m.wm);
+  else if (m.type === 'savings') x.set_savings(m.on ? 1 : 0);
+  else if (m.type === 'fx') x.set_fx(m.on ? 1 : 0);
+  else if (m.type === 'arp') x.arp_set(m.mode, m.rate, m.oct, m.bpm, m.gate, m.latch ? 1 : 0);
+  else if (m.type === 'panic') { x.all_off(); st.seq = null; }
+  else if (m.type === 'phrase') { x.all_off(); st.seq = { ev: m.ev, end: m.end, i: 0, s: 0, g: Math.pow(10, (m.gainDb || 0) / 20) }; }
+}
+/* events at the start of the 128-sample block they fall in, as the desktop renders; true when the sequence ends */
+function step(x, st, n, sr) {
+  const q = st.seq; if (!q) return false;
+  while (q.i < q.ev.length && Math.floor(q.ev[q.i][0] * sr) < q.s + n) {
+    const e = q.ev[q.i++];
+    if (e[2] === 0) x.seq_note_on(e[1], e[3], e[4]); else if (e[2] === 1) x.seq_note_off(e[1], e[3]);
+    else if (e[2] === 2) x.controller(e[1], e[3], e[4]); else if (e[2] === 3) x.pitch_bend(e[1], e[3]); else if (e[2] === 4) x.pressure(e[1], e[3]);
+  }
+  q.s += n;
+  if (q.s >= q.end * sr) { st.seq = null; return true; }
+  return false;
+}
+function boot(x, rom, bank, images, sr) {
+  new Uint8Array(x.memory.buffer).set(rom, x.rom_buffer());
+  new Uint8Array(x.memory.buffer).set(bank, x.bank_buffer());
+  images.forEach((im, i) => { if (x.image_buffer(i)) new Uint8Array(x.memory.buffer).set(im, x.image_buffer(i)); });
+  x.init(sr, rom.length);
+  return x.load_bank(bank.length);
+}`;
+const WORKLET = ENGINE + `
+class Pocket extends AudioWorkletProcessor {
+  constructor() { super(); this.x = null; this.t = 0; this.st = { seq: null }; this.port.onmessage = e => this.msg(e.data); }
+  msg(m) {
+    if (m.type === 'boot') {
+      try {
+        this.x = new WebAssembly.Instance(new WebAssembly.Module(m.bytes), {}).exports;
+        boot(this.x, m.rom, m.bank, m.images, sampleRate);
+        this.port.postMessage({ booted: true, synthBytes: this.x.synth_bytes(), fxBytes: this.x.fx_bytes() });
+      } catch (e) { this.port.postMessage({ error: String(e && e.message || e) }); }
+      return;
+    }
+    if (this.x) handle(this.x, m, this.st);
+  }
+  process(inputs, outputs) {
+    const x = this.x, out = outputs[0];
+    if (!x) return true;
+    const n = out[0].length, q = this.st.seq;
+    const done = step(x, this.st, n, sampleRate);
+    x.render(n);
+    out[0].set(new Float32Array(x.memory.buffer, x.left(), n));
+    if (out[1]) out[1].set(new Float32Array(x.memory.buffer, x.right(), n));
+    if (q && q.g !== 1) for (const ch of out) for (let i = 0; i < n; ++i) ch[i] *= q.g;   /* the A/B's listening level */
+    if (done) this.port.postMessage({ phraseDone: true });
+    if (++this.t % 12 === 0) this.port.postMessage({ fm: x.active_fm(), wm: x.active_wm(), load: x.take_load(), peak: x.take_peak(), fxLoad: x.fx_load(), fx: Array.from(new Uint8Array(x.memory.buffer, x.fx_now(), 29)), half: [x.fx_half(0), x.fx_half(1)],
+      meter: Array.from(new Float32Array(x.memory.buffer, x.meter_levels(), 6)) });
+    return true;
+  }
+}
+registerProcessor('evenkeel-pocket', Pocket);`;
+
+let ctx = null, send = () => {}, live = { fm: 0, wm: 0, load: 0, peak: 0, fxLoad: 0, meter: [0,0,0,0,0,0] };
+let engineSizes = null, peakHold = 0, peakHoldAt = 0;
+const state = { mode: 'voice', voice: 0, multi: 0, ch: 0, mod: 0, volume: 127, fx: true, fm: 16, wm: 16, savings: true, octave: 0,
+  arp: { mode: 0, rate: 3, oct: 1, bpm: 120, gate: 0.5, latch: false } };
+function arpMessage(off) { const a = state.arp; return { type: 'arp', mode: off ? 0 : a.mode, rate: a.rate, oct: a.oct, bpm: a.bpm, gate: a.gate, latch: a.latch }; }
+const pending = [];
+function post(m) { if (ctx) send(m); else pending.push(m); }
+/* Controllers the player has moved (the mod wheel, volume, any from a MIDI keyboard). Until one is moved nothing is sent,
+   so a voice plays as Evenkeel plays it with no controllers (a voice whose volume is on the mod wheel isn't muted). */
+const touchedCC = new Map();
+const liveCh = () => state.mode === 'multi' ? state.ch : 0;     /* the keys and knobs play the chosen part in a multi */
+function setCC(c, v) { touchedCC.set(c, v); post({ type: 'cc', ch: liveCh(), c, v }); }
+function resendControllers() { for (const [c, v] of touchedCC) post({ type: 'cc', ch: liveCh(), c, v }); }
+function selected() {
+  if (state.mode === 'multi') { const r = multiReportBy.get(state.multi + 1); return r && IMAGES[r.disk] ? { type: 'multi', k: r.multi - 1, d: r.disk } : { type: 'multi', k: state.multi }; }
+  const src = voices[state.voice].src;
+  return src ? { type: 'voice', i: state.voice, d: src.d, k: src.k } : { type: 'voice', i: state.voice };
+}
+/* where each of the bank's voices sits in the SY77 memories: unpacked by the engine's own reader and compared, byte
+   for byte, with the bank (so the page also shows the device's way gives the same voices) */
+let unpackCheck = { matched: 0, of: 0 };
+(async () => {
+  if (!IMAGES.length) return;
+  const x = (await WebAssembly.instantiate(wasmBytes, {})).instance.exports;
+  IMAGES.forEach((im, i) => { if (x.image_buffer(i)) new Uint8Array(x.memory.buffer).set(im, x.image_buffer(i)); });
+  const byBytes = new Map();
+  for (let d = 0; d < IMAGES.length; ++d)
+    for (let k = 0; k < 64; ++k) {
+      const p = x.vf_unpack(d, k, 0); if (!p) continue;
+      const key = new Uint8Array(x.memory.buffer, p, VSIZE).join(',');
+      if (!byBytes.has(key)) byBytes.set(key, { d, k });
+    }
+  for (const v of voices) { const s = byBytes.get(v.bytes.join(',')); if (s) { v.src = s; unpackCheck.matched++; } unpackCheck.of++; }
+  document.getElementById('voiceCount').textContent = `${VCOUNT} from your disks · ${unpackCheck.matched} play from the disk layout`;
+  drawQA();
+})();
+function onEngineMessage(d) {
+  if (d.error) { setStatus('The engine did not start: ' + d.error, true); return; }
+  if (d.booted) { engineSizes = { synth: d.synthBytes, fx: d.fxBytes }; drawBudgets(); return; }
+  if (d.phraseDone) { abDone('pocket'); return; }
+  live = d;
+}
+function sendSettings() {
+  send({ type: 'limits', fm: state.fm, wm: state.wm });
+  send({ type: 'savings', on: state.savings });
+  send({ type: 'fx', on: state.fx });
+  send(selected());
+  send(arpMessage(abPlaying === 'pocket'));
+  for (const [c, v] of touchedCC) send({ type: 'cc', ch: liveCh(), c, v });
+}
+async function startAudio() {
+  ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100, latencyHint: 'interactive' });
+  try {
+    /* opened from the disk, the page has no origin: a blob URL is refused there, a data URL may not be */
+    try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }))); }
+    catch (e) { await ctx.audioWorklet.addModule('data:application/javascript;base64,' + btoa(WORKLET)); }
+    const node = new AudioWorkletNode(ctx, 'evenkeel-pocket', { numberOfInputs: 0, outputChannelCount: [2] });
+    node.port.onmessage = e => onEngineMessage(e.data);
+    node.connect(ctx.destination);
+    send = m => node.port.postMessage(m);
+    send({ type: 'boot', bytes: wasmBytes, rom, bank, images: IMAGES });   /* (a compiled module doesn't survive the trip to the audio thread) */
+  } catch (err) {
+    console.warn('AudioWorklet unavailable, playing from the page instead:', err && err.message);
+    const x = (await WebAssembly.instantiate(wasmBytes, {})).instance.exports;
+    const E = new Function(ENGINE + '; return { handle, step, boot };')();
+    E.boot(x, rom, bank, IMAGES, ctx.sampleRate);
+    onEngineMessage({ booted: true, synthBytes: x.synth_bytes(), fxBytes: x.fx_bytes() });
+    const st = { seq: null };
+    let t = 0;
+    const sp = ctx.createScriptProcessor(1024, 0, 2);
+    sp.onaudioprocess = e => {
+      const L = e.outputBuffer.getChannelData(0), R = e.outputBuffer.getChannelData(1);
+      for (let off = 0; off < L.length; off += 128) {
+        const q = st.seq, done = E.step(x, st, 128, ctx.sampleRate);
+        x.render(128);
+        L.set(new Float32Array(x.memory.buffer, x.left(), 128), off);
+        R.set(new Float32Array(x.memory.buffer, x.right(), 128), off);
+        if (q && q.g !== 1) for (let i = off; i < off + 128; ++i) { L[i] *= q.g; R[i] *= q.g; }
+        if (done) onEngineMessage({ phraseDone: true });
+      }
+      if (++t % 2 === 0) live = { fm: x.active_fm(), wm: x.active_wm(), load: x.take_load(), peak: x.take_peak(), fxLoad: x.fx_load(), fx: Array.from(new Uint8Array(x.memory.buffer, x.fx_now(), 29)), half: [x.fx_half(0), x.fx_half(1)], meter: Array.from(new Float32Array(x.memory.buffer, x.meter_levels(), 6)) };
+    };
+    sp.connect(ctx.destination);
+    send = m => E.handle(x, m, st);
+  }
+  sendSettings();
+  while (pending.length) { const m = pending.shift(); if (m.type === 'on' || m.type === 'off' || m.type === 'phrase') send(m); }
+  await ctx.resume();
+}
+const startBtn = document.getElementById('start');
+async function ensureAudio() {
+  if (!ctx) {
+    startBtn.textContent = 'Starting…';
+    try { await startAudio(); startBtn.textContent = 'Sound on'; startBtn.dataset.on = '1'; setStatus(''); }
+    catch (e) { startBtn.textContent = 'Start sound'; ctx = null; setStatus('The browser refused to start audio: ' + e.message, true); }
+  } else if (ctx.state !== 'running') { await ctx.resume(); startBtn.textContent = 'Sound on'; startBtn.dataset.on = '1'; }
+}
+startBtn.addEventListener('click', async () => {
+  if (ctx && ctx.state === 'running') { await ctx.suspend(); startBtn.textContent = 'Sound off'; startBtn.dataset.on = ''; }
+  else await ensureAudio();
+});
+function setStatus(t, bad) { const s = document.getElementById('status'); s.textContent = t; s.classList.toggle('bad', !!bad); }
+
+/* ---- notes ---- */
+const held = new Set();
+function noteOn(n, v = 100, ch = liveCh()) { ensureAudio(); if (n < 0 || n > 127) return; stopAB(); held.add(n); post({ type: 'on', ch, n, v }); markKey(n, true); }
+function noteOff(n, ch = liveCh()) { held.delete(n); post({ type: 'off', ch, n }); markKey(n, false); }
+const kb = document.getElementById('kb');
+const BASE = 48, KEYS = 25;
+const isBlack = n => [1, 3, 6, 8, 10].includes(n % 12);
+const keyEls = new Map();
+function buildKeys() {
+  kb.innerHTML = '';
+  const whites = []; for (let i = 0; i < KEYS; ++i) if (!isBlack(BASE + i)) whites.push(i);
+  const w = 100 / whites.length;
+  let wi = 0;
+  for (let i = 0; i < KEYS; ++i) {
+    const el = document.createElement('div');
+    if (!isBlack(BASE + i)) { el.className = 'wk'; el.style.left = (wi * w) + '%'; el.style.width = `calc(${w}% - 2px)`; if ((BASE + i) % 12 === 0) el.innerHTML = `<em>C${Math.floor((BASE + i) / 12) - 2 + state.octave}</em>`; ++wi; }
+    else { el.className = 'bk'; el.style.left = `calc(${wi * w}% - ${w * 0.32}%)`; el.style.width = (w * 0.64) + '%'; }
+    el.dataset.i = i; kb.appendChild(el); keyEls.set(i, el);
+  }
+}
+function markKey(n, on) { const el = keyEls.get(n - BASE - state.octave * 12); if (el) el.classList.toggle('down', on); }
+const pointers = new Map();
+function keyAt(x, y) { const el = document.elementFromPoint(x, y); return el && el.dataset && el.dataset.i !== undefined && kb.contains(el) ? +el.dataset.i : null; }
+kb.addEventListener('pointerdown', e => { kb.setPointerCapture(e.pointerId); const i = keyAt(e.clientX, e.clientY); if (i !== null) { const n = BASE + i + state.octave * 12; pointers.set(e.pointerId, n); noteOn(n, 100); } });
+kb.addEventListener('pointermove', e => { if (!pointers.has(e.pointerId)) return; const i = keyAt(e.clientX, e.clientY); const n = i === null ? null : BASE + i + state.octave * 12; const was = pointers.get(e.pointerId); if (n !== was) { if (was !== null) noteOff(was); if (n !== null) noteOn(n, 100); pointers.set(e.pointerId, n); } });
+const up = e => { if (!pointers.has(e.pointerId)) return; const n = pointers.get(e.pointerId); if (n !== null) noteOff(n); pointers.delete(e.pointerId); };
+kb.addEventListener('pointerup', up); kb.addEventListener('pointercancel', up);
+const LOWER = 'zsxdcvgbhnjm,l.;/', UPPER = 'q2w3er5t6y7ui9o0p[=]';
+const typed = new Map();
+document.addEventListener('keydown', e => {
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.matches('input, select, textarea')) return;
+  const k = e.key.toLowerCase();
+  let i = LOWER.indexOf(k), n = null;
+  if (i >= 0) n = BASE + i; else if ((i = UPPER.indexOf(k)) >= 0) n = BASE + 12 + i;
+  if (n === null) return;
+  n += state.octave * 12; typed.set(k, n); noteOn(n, 100); e.preventDefault();
+});
+document.addEventListener('keyup', e => { const k = e.key.toLowerCase(); if (typed.has(k)) { noteOff(typed.get(k)); typed.delete(k); } });
+window.addEventListener('blur', () => { for (const n of [...held]) noteOff(n); typed.clear(); });
+document.getElementById('octUp').onclick = () => setOctave(state.octave + 1);
+document.getElementById('octDn').onclick = () => setOctave(state.octave - 1);
+function setOctave(o) { for (const n of [...held]) noteOff(n); state.octave = Math.max(-3, Math.min(3, o)); document.getElementById('octV').textContent = 'C' + (2 + state.octave); buildKeys(); }
+
+/* ---- the four encoders ---- */
+const knobs = {
+  k1: { get: () => state.mode === 'multi' ? state.multi : state.voice, set: v => state.mode === 'multi' ? selectMulti(v) : selectVoice(v),
+        get min() { return 0; }, get max() { return state.mode === 'multi' ? MCOUNT - 1 : VCOUNT - 1; },
+        show: v => state.mode === 'multi' ? 'M' + String(v + 1).padStart(2, '0') : String(v + 1).padStart(3, '0'), turn: 0.12 },
+  k2: { get: () => state.mod, set: v => { state.mod = v; setCC(1, v); }, min: 0, max: 127, show: v => String(v) },
+  k3: { get: () => state.volume, set: v => { state.volume = v; setCC(7, v); }, min: 0, max: 127, show: v => String(v) },
+  k4: { get: () => state.fx ? 1 : 0, set: v => { state.fx = v > 0; post({ type: 'fx', on: state.fx }); drawFx(); }, min: 0, max: 1, show: v => v ? 'On' : 'Off', turn: 0.04 },
+};
+let lastTouched = null, lastTouchedAt = 0;
+function drawKnob(id) {
+  const k = knobs[id], v = k.get(), f = (v - k.min) / (k.max - k.min || 1), cap = document.getElementById(id);
+  cap.style.setProperty('--a', (-135 + 270 * f) + 'deg');
+  cap.setAttribute('aria-valuemin', k.min); cap.setAttribute('aria-valuemax', k.max); cap.setAttribute('aria-valuenow', v); cap.setAttribute('aria-valuetext', k.show(v));
+  document.getElementById(id + 'v').textContent = k.show(v);
+}
+function turn(id, delta) {
+  const k = knobs[id], v = Math.max(k.min, Math.min(k.max, Math.round(k.get() + delta)));
+  if (v !== k.get()) { k.set(v); drawKnob(id); lastTouched = id; lastTouchedAt = performance.now(); }
+}
+for (const id of Object.keys(knobs)) {
+  const cap = document.getElementById(id);
+  let y0 = null, acc = 0;
+  cap.addEventListener('pointerdown', e => { cap.setPointerCapture(e.pointerId); y0 = e.clientY; acc = 0; });
+  cap.addEventListener('pointermove', e => { if (y0 === null) return; const k = knobs[id], per = k.turn ? k.turn : (k.max - k.min) / 160; acc += (y0 - e.clientY) * per; y0 = e.clientY; const w = Math.trunc(acc); if (w) { turn(id, w); acc -= w; } });
+  cap.addEventListener('pointerup', () => { y0 = null; });
+  cap.addEventListener('wheel', e => { e.preventDefault(); turn(id, e.deltaY < 0 ? 1 : -1); }, { passive: false });
+  cap.addEventListener('keydown', e => { const big = e.shiftKey ? 10 : 1; if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { turn(id, big); e.preventDefault(); } if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { turn(id, -big); e.preventDefault(); } });
+  drawKnob(id);
+}
+
+/* ---- the effects: what the voice (or multi) in play has ---- */
+const AB_FX = REPORT && REPORT[0] && REPORT[0].fx !== undefined ? REPORT[0].fx : true;     /* how Evenkeel's takes were made */
+const MOD_TYPES = ['Through', 'St.Chorus', 'St.Flange', 'Ensemble', 'Tremolo'];
+const REV_TYPES = ['Through', 'Rev.Hall', 'Rev.Room', 'Rev.Plate', 'Rev.Church', 'Rev.Club', 'Rev.Stage', 'Bath Room', 'Metal Rev',
+  'Single Dly', 'Delay L,R', 'St.Echo', 'Doubler 1', 'Doubler 2', 'Ping-Pong', 'Pan Refl.', 'Early Ref.', 'Gate Rev.', 'Reverse Gate',
+  'FB E.Ref.', 'FB Gate', 'FB Reverse', 'S.Dly&Rev', 'L/R Dly&Rev', 'Tunnel Rev.', 'Tone Ctrl 1', 'Dly+Tone1', 'L/R Dly+Tone1',
+  'Tone Ctrl 2', 'Dly+Tone2', 'L/R Dly+Tone2', 'Dist+Rev', 'Dist+S.Dly', 'Dist+L/R Dly', 'Distortion', 'Ind.Delay', 'Ind.Tone',
+  'Ind.Dist', 'Ind.Rev', 'Ind.Dly&Rev', 'Ind.Rev&Dly'];
+const ROUTINGS = ['off', '1: group 1 through Mod 1 and Rev 1, group 2 through Mod 2 and Rev 2', '2: group 1 through Mod 1, Rev 1 and Rev 2; group 2 through Mod 2', '3: group 1 through Mod 1 (left) and Mod 2 (right), then Rev 1 and Rev 2; group 2 dry'];
+let fxShown = '';
+function drawFx() {
+  const b = live.fx, key = (b ? b.join(',') : '') + '|' + (live.half || []).join(',') + '|' + state.fx;
+  if (key === fxShown) return;
+  fxShown = key;
+  const box = document.getElementById('fxChain'), note = document.getElementById('fxNote');
+  document.getElementById('fxWhose').textContent = state.mode === 'multi' ? "the multi's own" : "the voice's own";
+  box.innerHTML = '';
+  const row = (k, v) => { const a = document.createElement('span'); a.textContent = k; const c = document.createElement('span'); c.textContent = v; box.append(a, c); };
+  if (!state.fx) { row('Routing', 'off (the Effects knob)'); note.textContent = ''; return; }
+  if (!b || !b[0]) { row('Routing', b ? 'off (this ' + (state.mode === 'multi' ? 'multi' : 'voice') + ' uses none)' : '…'); note.textContent = ''; return; }
+  const unit = (rev, u) => {
+    const o = rev ? 15 + 6 * u : 1 + 7 * u, t = b[o], name = (rev ? REV_TYPES : MOD_TYPES)[Math.min(t, rev ? 40 : 4)];
+    return t ? `${name} · balance ${b[o + 1]}% · level ${b[o + 2]}%` + (rev && live.half && live.half[u] ? ' · half rate' : '') : 'Through';
+  };
+  row('Routing', ROUTINGS[Math.min(b[0], 3)]);
+  row('Mod 1', unit(false, 0)); row('Mod 2', unit(false, 1)); row('Rev 1', unit(true, 0)); row('Rev 2', unit(true, 1));
+  row('Stereo mix', `1 ${b[27] ? 'on' : 'off'} · 2 ${b[28] ? 'on' : 'off'}`);
+  note.textContent = live.half && (live.half[0] || live.half[1]) ? 'A unit at half rate has its tail cut at 11 kHz to fit the memory, and the output is 0.7 ms late while it plays.' : '';
+}
+
+/* ---- the budget ---- */
+function seg(elId, values, get, set, label = v => String(v)) {
+  const box = document.getElementById(elId);
+  for (const v of values) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label(v);
+    b.setAttribute('aria-pressed', String(get() === v));
+    b.onclick = () => { set(v); for (const [k, c] of [...box.children].entries()) c.setAttribute('aria-pressed', String(values[k] === v)); };
+    box.appendChild(b);
+  }
+}
+seg('fmSeg', [4, 8, 12, 16], () => state.fm, v => { state.fm = v; post({ type: 'limits', fm: state.fm, wm: state.wm }); });
+seg('wmSeg', [4, 8, 12, 16], () => state.wm, v => { state.wm = v; post({ type: 'limits', fm: state.fm, wm: state.wm }); });
+seg('saveSeg', [true, false], () => state.savings, v => { state.savings = v; post({ type: 'savings', on: v }); }, v => v ? 'On' : 'Off');
+
+/* ---- the arpeggiator ---- */
+const sendArp = () => { if (abPlaying !== 'pocket') post(arpMessage(false)); };
+seg('arpMode', [0, 1, 2, 3, 4, 5], () => state.arp.mode, v => { state.arp.mode = v; sendArp(); }, v => ['Off', 'Up', 'Down', 'Up-down', 'As played', 'Random'][v]);
+seg('arpRate', [0, 1, 2, 3, 4, 5], () => state.arp.rate, v => { state.arp.rate = v; sendArp(); }, v => ['1/4', '1/8', '1/8T', '1/16', '1/16T', '1/32'][v]);
+seg('arpOct', [1, 2, 3, 4], () => state.arp.oct, v => { state.arp.oct = v; sendArp(); });
+seg('arpGate', [0.25, 0.5, 0.75, 1], () => state.arp.gate, v => { state.arp.gate = v; sendArp(); }, v => v === 1 ? 'Tie' : Math.round(v * 100) + '%');
+seg('arpLatch', [false, true], () => state.arp.latch, v => { state.arp.latch = v; sendArp(); }, v => v ? 'On' : 'Off');
+document.getElementById('arpBpm').addEventListener('input', e => { state.arp.bpm = +e.target.value; document.getElementById('arpBpmV').textContent = e.target.value; sendArp(); });
+
+/* memory and flash: what's built is measured; what isn't yet is an estimate (est.) */
+const KB = 1024;
+function stacked(trackId, keyId, textId, total, parts) {
+  const track = document.getElementById(trackId), key = document.getElementById(keyId);
+  track.innerHTML = ''; key.innerHTML = '';
+  let used = 0;
+  for (const p of parts) {
+    used += p.bytes;
+    const i = document.createElement('i'); i.style.width = (100 * p.bytes / total) + '%'; i.style.background = `var(${p.c})`; i.title = p.name; track.appendChild(i);
+    const s = document.createElement('span'); s.style.setProperty('--c', `var(${p.c})`); s.textContent = `${p.name} ${Math.round(p.bytes / KB)} KB`; key.appendChild(s);
+  }
+  document.getElementById(textId).textContent = `${Math.round(used / KB)} of ${Math.round(total / KB)} KB`;
+}
+function drawBudgets() {
+  const synth = engineSizes ? engineSizes.synth : 77 * KB, fx = engineSizes ? engineSizes.fx : 117 * KB;
+  stacked('ramTrack', 'ramKey', 'ramText', 512 * KB, [
+    { name: 'engine (32 element voices)', bytes: synth, c: '--m1' },
+    { name: 'effects (2 modulation + 2 reverb units)', bytes: fx, c: '--m2' },
+    { name: 'voices in play, unpacked (16 parts)', bytes: 16 * VSIZE, c: '--m4' },
+    { name: 'system, USB, screen (est.)', bytes: 120 * KB, c: '--m3' },
+  ]);
+  stacked('flashTrack', 'flashKey', 'flashText', 1024 * KB, [
+    { name: 'wave ROM', bytes: rom.length, c: '--m1' },
+    { name: 'engine code + tables (desktop build)', bytes: 58 * KB, c: '--m2' },
+    { name: 'Voice memory: 64 voices, 16 multis', bytes: 0xFE00, c: '--m4' },
+    { name: 'firmware: hardware, USB, editor (est.)', bytes: 150 * KB, c: '--m3' },
+  ]);
+}
+drawBudgets();
+
+/* ---- the quality test ---- */
+const VERDICTS_KEY = 'evenkeel-fm1-qa-v2';   /* new waves (0.3), new marks; v1's come back by pasting their report */
+let verdicts = {};
+try { verdicts = JSON.parse(localStorage.getItem(VERDICTS_KEY) || '{}') || {}; } catch (e) { verdicts = {}; }
+function saveVerdicts() { try { localStorage.setItem(VERDICTS_KEY, JSON.stringify(verdicts)); } catch (e) {} }
+const pct = x => (100 * x).toFixed(0) + '%';
+const signed = x => (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(2) + ' dB';
+function grade(x, a, b) { const v = Math.abs(x); return v <= a ? 'ok' : v <= b ? 'mid' : 'bad'; }
+/* the item in hand: a voice (verdict key its number) or a multi (key "m" + its number) */
+const vkey = () => state.mode === 'multi' ? 'm' + (state.multi + 1) : String(state.voice + 1);
+function drawQA() {
+  const figs = document.getElementById('figs'), table = document.getElementById('partsTable');
+  figs.innerHTML = ''; table.innerHTML = '';
+  const add = (label, html, long) => { const dt = document.createElement('dt'); dt.textContent = label; const dd = document.createElement('dd'); dd.innerHTML = html; if (long) dd.className = 'long'; figs.append(dt, dd); };
+  const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  if (state.mode === 'multi') {
+    const m = multis[state.multi], r = multiReportBy.get(state.multi + 1);
+    document.getElementById('qaName').textContent = 'M' + String(state.multi + 1).padStart(2, '0') + '  ' + m.name;
+    document.getElementById('qaKind').textContent = r ? `${r.diskName}, multi ${r.multi}` : '';
+    document.getElementById('abLevel').textContent = r && r.abGain ? `this one +${r.abGain} dB.` : 'this one as it is.';
+    if (r && r.song) {
+      add('Engine vs Evenkeel, same waves', `<span class="pill ${grade(r.engineDb, 0.5, 1)}">${signed(r.engineDb)}</span>`);
+      add('As you’d hear it (FM1 ROM)', `<span class="pill ${grade(r.heardDb, 1, 2)}">${signed(r.heardDb)}</span>`);
+      add('FM-1 load: average · busiest', `${pct(r.loadAvg)} · <span class="pill ${r.loadPeak <= 0.7 ? 'ok' : r.loadPeak <= 0.9 ? 'mid' : 'bad'}">${pct(r.loadPeak)}</span>`);
+      add('Most element voices at once', `${r.peakFm} FM + ${r.peakWm} sample`);
+      add('Shared voices: held notes taken · tails cut', `<span class="pill ${r.steals ? 'mid' : 'ok'}">${r.steals}</span> · ${r.tailsCut}`);
+      if (r.leftOut) add('Parts on card or preset voices (silent here: the bank has your disks’ voices)', esc(r.leftOut.replace(/; $/, '')), true);
+    }
+    table.hidden = false;
+    table.innerHTML = '<tr><th>Part</th><th>Voice</th><th>Vol</th><th>Pan</th><th>Tune</th><th>Shift</th></tr>' + m.parts.map((p, c) => {
+      const playing = p.voice >= 0 && (p.outputs & 3);
+      const pan = p.pan === 0 ? 'voice' : p.pan === 32 ? 'C' : (p.pan > 32 ? 'R' : 'L') + Math.abs(p.pan - 32);
+      return `<tr class="${playing ? '' : 'off'}"><td>${c + 1}</td><td>${p.voice >= 0 ? esc(voices[p.voice].name) : '—'}${p.voice >= 0 && !(p.outputs & 3) ? ' (output off)' : ''}</td><td>${p.volume}</td><td>${pan}</td><td>${p.tune}</td><td>${p.shift > 0 ? '+' : ''}${p.shift}</td></tr>`;
+    }).join('');
+    document.getElementById('abNote').textContent = (AB_FX ? 'Both play the first 30 s of the disk’s song through this multi and its effects. ' : 'Both play the first 30 s of the disk’s song through this multi, dry. ') + 'Evenkeel’s take gives each part its own synth; the FM1’s parts share 16 FM + 16 sample element voices, so where the song asks for more, notes let go lose their tails first, then held notes go.';
+  } else {
+    const v = voices[state.voice], r = reportBy.get(v.i + 1);
+    document.getElementById('qaName').textContent = String(v.i + 1).padStart(3, '0') + '  ' + v.name;
+    document.getElementById('qaKind').textContent = (r ? r.kind : '') + (v.src ? ` · from disk ${v.src.d + 1}, voice ${v.src.k + 1}` : '');
+    document.getElementById('abLevel').textContent = r && r.abGain ? `this one +${r.abGain} dB.` : 'this one as it is.';
+    table.hidden = true;
+    if (r) {
+      add('Engine vs Evenkeel, same waves', `<span class="pill ${grade(r.engineDb, 0.5, 1)}">${signed(r.engineDb)}</span>`);
+      add('As you’d hear it (FM1 ROM)', `<span class="pill ${grade(r.heardDb, 1, 2)}">${signed(r.heardDb)}</span>`);
+      const bright = r.brightFull > 0 ? r.brightPocket / r.brightFull : 1;
+      add('Brightness, FM1 against Evenkeel', `<span class="pill ${grade(Math.log2(bright), 0.15, 0.35)}">${pct(bright)}</span>`);
+      add('FM-1 load: average · busiest', `${pct(r.loadAvg)} · <span class="pill ${r.loadPeak <= 0.7 ? 'ok' : r.loadPeak <= 0.9 ? 'mid' : 'bad'}">${pct(r.loadPeak)}</span>`);
+      if (r.fxLoad !== undefined) add('Its effects, on top', pct(r.fxLoad));
+      add('Most element voices at once', `${r.peakFm} FM + ${r.peakWm} sample`);
+      if (r.leftOut) add('Uses what the bench leaves out', esc(r.leftOut.replace(/; $/, '')), true);
+    }
+    document.getElementById('abNote').textContent = (AB_FX ? 'Both play the same test phrase through the voice’s own effects, ' : 'Both play the same test phrase dry, ') + 'at the same level, with no controllers moved (an arpeggio, then a held chord; a drum set runs over its keys). Evenkeel’s take plays the same recordings in full (every one of them, at full quality), so this is what the FM1’s smaller ROM costs.';
+  }
+  const vd = verdicts[vkey()] || {};
+  for (const b of document.querySelectorAll('.verdict button')) b.setAttribute('aria-pressed', String(vd.v === b.dataset.v));
+  document.getElementById('qaNote').value = vd.note || '';
+  const all = Object.entries(verdicts);
+  const count = (pre) => { const xs = all.filter(([k]) => pre ? k.startsWith('m') : !k.startsWith('m')).map(([, x]) => x); return [xs.filter(x => x.v === 'ok').length, xs.filter(x => x.v === 'issue').length]; };
+  const [vo, vi] = count(false), [mo, mi] = count(true);
+  document.getElementById('progress').textContent = `${vo + vi} of ${VCOUNT} voices, ${mo + mi} of ${MCOUNT} multis checked · ${vi + mi} with issues`;
+}
+for (const b of document.querySelectorAll('.verdict button')) b.onclick = () => {
+  const n = vkey(), vd = verdicts[n] || {};
+  vd.v = vd.v === b.dataset.v ? undefined : b.dataset.v;
+  if (!vd.v && !vd.note) delete verdicts[n]; else verdicts[n] = vd;
+  saveVerdicts(); drawQA(); markList();
+};
+document.getElementById('qaNote').addEventListener('input', e => {
+  const n = vkey(), vd = verdicts[n] || {};
+  vd.note = e.target.value; if (!vd.v && !vd.note) delete verdicts[n]; else verdicts[n] = vd;
+  saveVerdicts(); drawQA(); markList();
+});
+document.getElementById('nextUnchecked').onclick = () => {
+  if (state.mode === 'multi') {
+    for (let k = 1; k <= MCOUNT; ++k) { const i = (state.multi + k) % MCOUNT; if (!(verdicts['m' + (i + 1)] && verdicts['m' + (i + 1)].v)) { selectMulti(i); drawKnob('k1'); return; } }
+    setAB('Every multi has a verdict.'); return;
+  }
+  for (let k = 1; k <= VCOUNT; ++k) { const i = (state.voice + k) % VCOUNT; if (!(verdicts[i + 1] && verdicts[i + 1].v)) { selectVoice(i); drawKnob('k1'); return; } }
+  setAB('Every voice has a verdict.');
+};
+document.getElementById('copyReport').onclick = async () => {
+  const nv = Object.keys(verdicts).filter(k => !k.startsWith('m')).length, nm = Object.keys(verdicts).length - nv;
+  const lines = ['Evenkeel FM1 test bench report', `${new Date().toISOString().slice(0, 10)}, ${nv} of ${VCOUNT} voices and ${nm} of ${MCOUNT} multis marked`, ''];
+  const say = vd => `${vd.v === 'ok' ? 'sounds right' : vd.v === 'issue' ? 'ISSUE' : 'note'}${vd.note ? ' - ' + vd.note.replace(/\s+/g, ' ') : ''}`;
+  for (let n = 1; n <= VCOUNT; ++n) { const vd = verdicts[n]; if (vd) lines.push(`${String(n).padStart(3, '0')} ${voices[n - 1].name}: ${say(vd)}`); }
+  if (nm) lines.push('', 'Multis');
+  for (let n = 1; n <= MCOUNT; ++n) { const vd = verdicts['m' + n]; if (vd) lines.push(`M${String(n).padStart(2, '0')} ${multis[n - 1].name}: ${say(vd)}`); }
+  const text = lines.join('\n'), box = document.getElementById('copyBox');
+  try { await navigator.clipboard.writeText(text); setAB('Copied. Paste it into the chat.'); box.hidden = true; }
+  catch (e) { box.hidden = false; box.value = text; box.focus(); box.select(); setAB('Copy didn’t work here: the report is selected below, copy it from there.'); }
+};
+
+/* A/B: the pocket engine plays the phrase dry; Evenkeel's take is an MP3 in the ref folder beside this page (played
+   by an audio element, which works when the page is opened straight from the disk) */
+let abPlaying = null, refAudio = null;
+function setAB(t, bad) { const s = document.getElementById('abStatus'); s.textContent = t; s.classList.toggle('bad', !!bad); }
+function abButtons() {
+  document.getElementById('playPocket').dataset.playing = abPlaying === 'pocket' ? '1' : '';
+  document.getElementById('playRef').dataset.playing = abPlaying === 'ref' ? '1' : '';
+}
+function abDone(which) { if (abPlaying === which) { abPlaying = null; abButtons(); post({ type: 'fx', on: state.fx }); if (which === 'pocket') post(arpMessage(false)); resendControllers(); } }
+function stopAB() {
+  if (refAudio) { refAudio.pause(); refAudio = null; }
+  if (abPlaying === 'pocket') post({ type: 'panic' });
+  if (abPlaying) { const was = abPlaying; abPlaying = null; abButtons(); post({ type: 'fx', on: state.fx }); if (was === 'pocket') { post(arpMessage(false)); resendControllers(); } }
+}
+document.getElementById('stopAB').onclick = stopAB;
+document.getElementById('playPocket').onclick = async () => {
+  await ensureAudio(); stopAB();
+  let p;
+  if (state.mode === 'multi') {
+    const r = multiReportBy.get(state.multi + 1);
+    if (!r || !r.song || !SONGS[r.disk]) { setAB('This multi has no song to play.', true); return; }
+    p = { ev: SONGS[r.disk], end: r.seconds + 2 };
+    post(selected());                        /* (fresh: the parts as the multi has them) */
+  } else p = phrase(voices[state.voice].drums);
+  abPlaying = 'pocket'; abButtons();
+  post({ type: 'fx', on: AB_FX });            /* as Evenkeel's take was made */
+  post(arpMessage(true));                    /* the phrase plays its own notes: the arpeggiator off until it ends */
+  for (let ch = 0; ch < (state.mode === 'multi' ? 16 : 1); ++ch) post({ type: 'cc', ch, c: 121, v: 0 });   /* as Evenkeel's take: no controllers moved (yours come back after) */
+  post({ type: 'phrase', ev: p.ev, end: p.end + (state.mode === 'multi' ? 0 : AB_FX ? 2.5 : 1.2), gainDb: abGain() });
+  setAB('');
+};
+/* the A/B's listening level: a quiet voice raised towards the bank's median (both sides alike; the takes were made at it) */
+function abGain() {
+  const r = state.mode === 'multi' ? multiReportBy.get(state.multi + 1) : reportBy.get(voices[state.voice].i + 1);
+  return r && r.abGain ? r.abGain : 0;
+}
+document.getElementById('playRef').onclick = () => {
+  stopAB();
+  const a = new Audio(state.mode === 'multi' ? `ref/m${String(state.multi + 1).padStart(2, '0')}.mp3` : `ref/${String(state.voice + 1).padStart(3, '0')}.mp3`);
+  refAudio = a;
+  a.onended = () => { if (refAudio === a) { refAudio = null; abPlaying = null; abButtons(); } };
+  a.onerror = () => { if (refAudio === a) { refAudio = null; abPlaying = null; abButtons(); setAB('Evenkeel’s take isn’t here: keep the ref folder next to this page.', true); } };
+  abPlaying = 'ref'; abButtons(); setAB('');
+  a.play().catch(() => {});
+};
+
+/* ---- the voice list ---- */
+const list = document.getElementById('list');
+document.getElementById('voiceCount').textContent = VCOUNT + ' from your disks';
+function chips(v) {
+  if (v.drums) return '<span class="chip dr">DRUMS</span>';
+  const fm = v.types.filter(t => t === 0).length, smp = v.types.filter(t => t === 1).length;
+  return (fm ? `<span class="chip fm">${fm}FM</span>` : '') + (smp ? `<span class="chip smp">${smp}SMP</span>` : '');
+}
+function buildList(filter = document.getElementById('find').value) {
+  list.innerHTML = '';
+  const f = filter.trim().toLowerCase(), only = document.getElementById('onlyIssues').checked;
+  for (const v of voices) {
+    if (f && !v.name.toLowerCase().includes(f)) continue;
+    if (only && !(verdicts[v.i + 1] && verdicts[v.i + 1].v === 'issue')) continue;
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'listitem');
+    b.innerHTML = `<span class="dot"></span><span class="n">${String(v.i + 1).padStart(3, '0')}</span><span class="nm"></span><span class="chips">${chips(v)}</span>`;
+    b.querySelector('.nm').textContent = v.name;
+    b.onclick = () => { selectVoice(v.i); drawKnob('k1'); };
+    b.dataset.i = v.i; list.appendChild(b);
+  }
+  markList();
+}
+function markList() {
+  for (const b of list.children) {
+    const i = +b.dataset.i, vd = verdicts[i + 1], dot = b.querySelector('.dot');
+    dot.className = 'dot' + (vd && vd.v ? ' ' + vd.v : '');
+    if (state.mode === 'voice' && i === state.voice) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+  }
+  for (const b of mlist.children) {
+    const k = +b.dataset.k, vd = verdicts['m' + (k + 1)], dot = b.querySelector('.dot');
+    dot.className = 'dot' + (vd && vd.v ? ' ' + vd.v : '');
+    if (state.mode === 'multi' && k === state.multi) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+  }
+}
+const mlist = document.getElementById('mlist');
+document.getElementById('multiCount').textContent = MCOUNT + ' from your disks';
+function buildMultiList() {
+  mlist.innerHTML = '';
+  for (const m of multis) {
+    const r = multiReportBy.get(m.k + 1), parts = m.parts.filter(p => p.voice >= 0 && (p.outputs & 3)).length;
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'listitem');
+    b.innerHTML = `<span class="dot"></span><span class="n">M${String(m.k + 1).padStart(2, '0')}</span><span class="nm"></span><span class="chips"><span class="chip">${parts} PARTS</span></span>`;
+    b.querySelector('.nm').textContent = m.name + (r ? '  · ' + r.diskName.replace(/\.T0\d$/i, '') : '');
+    b.onclick = () => { selectMulti(m.k); drawKnob('k1'); };
+    b.dataset.k = m.k; mlist.appendChild(b);
+  }
+}
+document.getElementById('find').addEventListener('input', e => buildList(e.target.value));
+document.getElementById('onlyIssues').addEventListener('change', () => buildList());
+document.getElementById('restoreApply').onclick = () => {
+  let n = 0;
+  for (const line of document.getElementById('restoreBox').value.split(/\r?\n/)) {
+    const m = line.match(/^(M?)(\d{2,3}) .*?: (sounds right|ISSUE|note)(?: - (.*))?$/);
+    if (!m) continue;
+    const k = +m[2]; if (k < 1 || k > (m[1] ? MCOUNT : VCOUNT)) continue;
+    verdicts[(m[1] ? 'm' : '') + k] = { v: m[3] === 'sounds right' ? 'ok' : m[3] === 'ISSUE' ? 'issue' : undefined, note: m[4] || '' };
+    ++n;
+  }
+  saveVerdicts(); drawQA(); buildList();
+  setAB(n ? `Brought back ${n} marks.` : 'No marks found in that text.', !n);
+};
+function setMode(mode) {
+  if (state.mode === mode) return;
+  for (const n of [...held]) noteOff(n);
+  state.mode = mode;
+  document.getElementById('partRow').hidden = mode !== 'multi';
+}
+function selectVoice(i) {
+  stopAB();
+  for (const n of [...held]) noteOff(n);
+  setMode('voice');
+  state.voice = i;
+  post(selected()); resendControllers();
+  markList(); drawQA(); drawKnob('k1');
+  const cur = list.querySelector(`[data-i="${i}"]`); if (cur) cur.scrollIntoView({ block: 'nearest' });
+}
+function selectMulti(k) {
+  if (!MCOUNT) return;
+  stopAB();
+  for (const n of [...held]) noteOff(n);
+  setMode('multi');
+  state.multi = k;
+  post(selected()); resendControllers();
+  markList(); drawQA(); drawKnob('k1');
+  const cur = mlist.querySelector(`[data-k="${k}"]`); if (cur) cur.scrollIntoView({ block: 'nearest' });
+}
+seg('partSeg', [...Array(16).keys()], () => state.ch, v => { for (const n of [...held]) noteOff(n); state.ch = v; resendControllers(); }, v => String(v + 1));
+
+/* ---- MIDI in ---- */
+const midiState = document.getElementById('midiState');
+if (navigator.requestMIDIAccess) {
+  navigator.requestMIDIAccess().then(access => {
+    const hook = () => {
+      const names = [];
+      for (const inp of access.inputs.values()) { names.push(inp.name); inp.onmidimessage = m => {
+        const [st, a, b] = m.data, t = st & 0xf0, ch = st & 15;
+        /* in a multi each MIDI channel plays its own part; a voice takes every channel */
+        if (t === 0x90 && b > 0) noteOn(a, b, ch); else if (t === 0x80 || (t === 0x90 && b === 0)) noteOff(a, ch);
+        else if (t === 0xb0) {
+          if (state.mode === 'multi' && ch !== state.ch) post({ type: 'cc', ch, c: a, v: b });
+          else { setCC(a, b); if (a === 1) { state.mod = b; drawKnob('k2'); } if (a === 7) { state.volume = b; drawKnob('k3'); } }
+        }
+        else if (t === 0xe0) post({ type: 'bend', ch, v: a | (b << 7) });
+      }; }
+      midiState.textContent = names.length ? 'MIDI: ' + names.join(', ') : 'MIDI: no devices';
+    };
+    hook(); access.onstatechange = hook;
+  }).catch(() => { midiState.textContent = 'MIDI: not allowed here'; });
+} else midiState.textContent = 'MIDI: not in this browser';
+
+/* ---- the screen and the live meters ---- */
+const lcd = document.getElementById('lcd'), g = lcd.getContext('2d');
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const C = { bg: css('--lcd'), ink: css('--lcd-ink'), dim: css('--lcd-dim') };
+const smooth = [0, 0, 0, 0, 0, 0];
+let shownLoad = 0;
+function setBar(fillId, frac, hot = 0.7, over = 0.9) {
+  const el = document.getElementById(fillId); el.style.width = Math.min(100, 100 * frac) + '%';
+  el.classList.toggle('hot', frac > hot && frac <= over); el.classList.toggle('over', frac > over);
+}
+function drawMultiScreen(W) {
+  const m = multis[state.multi];
+  g.fillStyle = C.ink; g.font = '500 26px "IBM Plex Mono", monospace';
+  g.fillText('MULTI ' + String(state.multi + 1).padStart(2, '0') + '/' + MCOUNT, 24, 46);
+  g.font = '600 52px "Barlow Condensed", "Arial Narrow", sans-serif';
+  g.fillText(m.name, 22, 104);
+  g.font = '500 17px "IBM Plex Mono", monospace';
+  for (let c = 0; c < 16; ++c) {
+    const p = m.parts[c], x = 24 + (c >> 3) * 224, y = 146 + (c & 7) * 31;
+    const playing = p.voice >= 0 && (p.outputs & 3);
+    if (c === state.ch) { g.fillStyle = C.ink; g.fillRect(x - 6, y - 21, 216, 28); g.fillStyle = C.bg; } else g.fillStyle = playing ? C.ink : C.dim;
+    g.fillText(String(c + 1).padStart(2, ' ') + ' ' + (p.voice >= 0 ? voices[p.voice].name : '--'), x, y);
+  }
+}
+function frame() {
+  const W = 480, v = voices[state.voice];
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, W);
+  g.fillStyle = '#ffffff12'; for (let y = 0; y < W; y += 4) g.fillRect(0, y, W, 1);
+  if (state.mode === 'multi') drawMultiScreen(W); else {
+  g.fillStyle = C.ink; g.font = '500 26px "IBM Plex Mono", monospace';
+  g.fillText('VOICE ' + String(state.voice + 1).padStart(3, '0') + '/' + VCOUNT, 24, 46);
+  g.font = '600 64px "Barlow Condensed", "Arial Narrow", sans-serif';
+  g.fillText(v.name || '(no name)', 22, 118);
+  g.font = '500 22px "IBM Plex Mono", monospace';
+  let x = 24;
+  const tags = v.drums ? ['DRUM SET'] : v.types.map((t, k) => (t ? 'SMP' : 'FM') + (t ? '' : ' A' + v.algs[k]));
+  for (const t of tags) { const w = g.measureText(t).width + 18; g.strokeStyle = C.ink; g.lineWidth = 2; g.strokeRect(x, 140, w, 34); g.fillText(t, x + 9, 164); x += w + 10; if (x > W - 80) break; }
+  const m = live.meter || [];
+  if (v.drums) {
+    g.font = '500 24px "IBM Plex Mono", monospace'; g.fillStyle = C.ink;
+    g.fillText('61 KEYS  C1 - C6', 24, 240); g.fillText('ONE WAVE A KEY', 24, 276);
+    g.fillStyle = C.dim; g.fillText('PLAY FROM C1 (OCT-)', 24, 330);
+  } else {
+    for (let i = 0; i < 6; ++i) smooth[i] += ((m[i] || 0) - smooth[i]) * 0.35;
+    g.font = '500 18px "IBM Plex Mono", monospace';
+    for (let i = 0; i < 6; ++i) {
+      const bx = 30 + i * 72, h = 150 * Math.min(1, smooth[i]);
+      g.fillStyle = C.dim; g.fillRect(bx, 210, 44, 150); g.fillStyle = C.ink; g.fillRect(bx, 360 - h, 44, h);
+      g.fillText(v.types[0] ? (i === 5 ? 'EG' : '') : 'OP' + (i + 1), bx + 2, 386);
+    }
+  }
+  }
+  g.fillStyle = C.ink; g.fillRect(0, 410, W, 70);
+  g.fillStyle = C.bg; g.font = '500 22px "IBM Plex Mono", monospace';
+  const recent = lastTouched && performance.now() - lastTouchedAt < 1500;
+  const foot = recent ? ({ k1: state.mode === 'multi' ? 'MULTI' : 'VOICE', k2: 'MOD', k3: 'VOLUME', k4: 'EFFECTS' })[lastTouched] + '  ' + knobs[lastTouched].show(knobs[lastTouched].get())
+                      : `FM ${String(live.fm || 0).padStart(2, ' ')}/${state.fm}  SMP ${String(live.wm || 0).padStart(2, ' ')}/${state.wm}`;
+  g.fillText(foot, 24, 452);
+  drawFx();
+  /* the budget meters */
+  const total = (live.load || 0) + (live.fxLoad || 0);
+  shownLoad += (total - shownLoad) * 0.3;
+  const now = performance.now(), pk = (live.peak || 0) + (live.fxLoad || 0);
+  if (pk > peakHold || now - peakHoldAt > 3000) { peakHold = pk; peakHoldAt = now; }
+  setBar('loadFill', shownLoad);
+  document.getElementById('loadPeak').style.left = `calc(${Math.min(100, 100 * peakHold)}% - 1px)`;
+  document.getElementById('loadText').textContent = `${pct(shownLoad)} · ${pct(peakHold)}`;
+  setBar('fmFill', (live.fm || 0) / state.fm, 0.75, 0.99); setBar('wmFill', (live.wm || 0) / state.wm, 0.75, 0.99);
+  document.getElementById('fmText').textContent = `${live.fm || 0} of ${state.fm}`;
+  document.getElementById('wmText').textContent = `${live.wm || 0} of ${state.wm}`;
+  requestAnimationFrame(frame);
+}
+
+buildKeys(); buildList(); buildMultiList(); selectVoice(0); drawKnob('k1');
+requestAnimationFrame(frame);
+</script>

@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-Evenkeel-FM1-JieLi-SDK-exception
+// The Evenkeel page's protocols (fm1link.js) against a simulated FM-1 (firmware/tests/fm1sim.c: felucca-bsp's real
+// update entry and loader, Evenkeel's transfers, a flash in memory):
+//   node test_install.mjs SIM PACKAGE.fwsc sound-tail.bin FLASH_START.bin FLASH_END.bin
+// installs the package, sends the tail, backs up, restores, and leaves the flash in FLASH_END.bin to be checked.
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import * as L from './fm1link.js';
+
+const [sim, pkgF, tailF, flashIn, flashOut] = process.argv.slice(2);
+const pkg = new Uint8Array(readFileSync(pkgF)), tail = new Uint8Array(readFileSync(tailF));
+Object.assign(L.DELAY, { start: 20, loader: 20, reboot: 20, hs: 300, idleCheck: 3000, idleWrite: 5000, waitLoader: 3000, waitReboot: 3000, reply: 3000 });
+
+const p = spawn(sim, [flashIn, String(tail.length), String(L.crc32(tail)), flashOut], { stdio: ['pipe', 'pipe', 'inherit'] });
+const queue = [], waiters = [];
+let buf = '';
+p.stdout.on('data', d => {
+  buf += d;
+  let i;
+  while ((i = buf.indexOf('\n')) >= 0) {
+    const line = buf.slice(0, i); buf = buf.slice(i + 1);
+    const b = Uint8Array.from(line.match(/../g).map(h => parseInt(h, 16)));
+    if (waiters.length) waiters.shift()(b); else queue.push(b);
+  }
+});
+const link = {
+  lost: false,
+  send: b => p.stdin.write(Buffer.from(b).toString('hex').toUpperCase() + '\n'),
+  next: ms => queue.length ? Promise.resolve(queue.shift()) : new Promise(res => {
+    const w = v => { clearTimeout(t); res(v); };
+    const t = setTimeout(() => { const k = waiters.indexOf(w); if (k >= 0) waiters.splice(k, 1); res(null); }, Math.max(ms, 0));
+    waiters.push(w);
+  }),
+};
+const connect = async (want, secs) => {
+  const end = Date.now() + secs;
+  while (Date.now() < end) {
+    const id = await L.handshake(link, 1);
+    if (id && want(id)) return { link, id };
+  }
+  return null;
+};
+let failed = 0;
+const ok = (c, what) => { console.log(`${what.padEnd(60)} ${c ? 'ok' : 'FAIL'}`); failed += !c; };
+
+const id = await L.handshake(link);
+ok(id && id.text === 'FM-1_7073', `handshake: ${id && id.text}`);
+const steps = [];
+const back = await L.install({ link, id }, pkg, connect, (s, v) => { if (!steps.length || steps[steps.length - 1] !== s) steps.push(s); });
+ok(back && back.id.text === 'FM-1_7073', `install: ${steps.join(' > ')}`);
+let i = await L.info(link);
+ok(i.tailLen === tail.length && !i.tailOk, `info before the sounds: tail ${i.tailLen} B, there: ${i.tailOk}`);
+let last = 0;
+await L.sendTail(link, tail, f => { last = f; });
+i = await L.info(link);
+ok(i.tailOk && last === 1, `sounds sent, there: ${i.tailOk}`);
+const t0 = Date.now();
+const b = await L.backup(link);
+ok(b.internal.length === 96256 && b.internal[7] === 49 && b.internal[1000] === ((1000 * 7) & 255), `backup (${Date.now() - t0} ms)`);
+const file = L.backupFile(b), again = L.readBackupFile(file);
+ok(again.internal.every((v, k) => v === b.internal[k]), 'backup file round trip');
+b.internal[5] = 0x55;
+await L.restore(link, b);
+const b2 = await L.backup(link);
+ok(b2.internal[5] === 0x55, 'restore');
+p.stdin.end();
+await new Promise(r => p.on('close', r));
+console.log(failed ? `${failed} FAILED` : 'all ok');
+process.exit(failed ? 1 : 0);

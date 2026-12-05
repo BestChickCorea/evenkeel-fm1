@@ -1,0 +1,145 @@
+# Evenkeel FM1: where each wave of the FM1 wave ROM comes from.
+# The waves are numbered as the SY77's preset waves (1-112) and Drums 1 card (c1-c12), so SY77 voices find a
+# wave of the same kind. Recordings come from two CC0 (public domain) libraries by Versilian Studios:
+#   vcsl  Versilian Community Sample Library   https://github.com/sgossner/VCSL
+#   vsco  VSCO 2 Community Edition              https://github.com/sgossner/VSCO-2-CE
+# This is the earlier (0.3-0.7) wave folder's list. The ROM that ships is the recovered lost build's (CC0 only: also
+# Karoryfer, Signature Sounds and Adventure Kid Waveforms, AKWF, for the 32 single cycles, 125-156); see README
+# "Licence and what ships".
+# "own" keeps Evenkeel's own synthesised wave (synth waves, and instruments neither library has: electric
+# guitars and basses, choirs, steel drum, sitar...).
+#
+# wave | name | source | folder[;folder...] | file pattern | kind   (fields split on " | "; the file pattern is a
+#   regular expression on the file name, and may use | itself)
+#   kind: auto   the rule, the same for every wave: a sound that rings or holds (over 0.6 s before it falls 40 dB)
+#                loops, a short hit plays once. A sustained sound loops where it holds steady; a struck or
+#                plucked one is held a little way into its decay and looped there, and the element's EG makes the
+#                rest of the decay (as the SY77's own waves for these do, and the voices made on it expect)
+#         attack the first part only, one-shot (what the SY77's "no-pitch" attack waves are)
+#         (loop and hit force one or the other; nothing here uses them)
+# Several folders: their notes are pooled (the first folder wins where two have the same note), so a section
+# can run from cello at the bottom to violins at the top.
+1   | Piano      | vcsl | Chordophones/Zithers/Grand Piano, Steinway B/NoSus | _vl3_rr1 | auto
+2   | Trumpet    | vsco | Brass/Trumpet/sus | _v3_ | auto
+3   | MuteTp     | vsco | Brass/Trumpet/straightM-sus                  | _v3_               | auto
+4   | Horn       | vsco | Brass/F Horn/sus | _v2_ | auto
+5   | Flugel     | vsco | Brass/Trumpet/sus                            | _v1_               | auto
+6   | Trombone   | vsco | Brass/Tenor Trombone/sus | _v2_ | auto
+7   | Brass      | vsco | Brass/Trumpet/sus;Brass/F Horn/sus;Brass/Tenor Trombone/sus | _v3_ | auto
+8   | Flute      | vsco | Woodwinds/Flute/susvib                       |                    | auto
+9   | Clarinet   | vsco | Woodwinds/Clarinet/susLong                   |                    | auto
+10  | Tenor Sax  | vcsl | Aerophones/Reed Aerophones/Tenor Saxophone/Non-Vibrato | _vl3_rr1 | auto
+11  | Alto Sax   | vcsl | Aerophones/Reed Aerophones/Saxello/Non-Vibrato | _vl3_ | auto
+12  | GtrSteel   | own
+13  | EGSngl     | own
+14  | EGHumbk    | own
+15  | EG Harmo   | own
+16  | EG mute    | own
+17  | E.Bass     | own
+18  | Thumping   | own
+19  | Popping    | own
+20  | Fretless   | own
+21  | Wood Bass  | vsco | Strings/Solo Contrabass/Pizz                 | _v3_rr1            | auto
+22  | Shamisen   | own
+23  | Koto       | own
+24  | Violin     | vsco | Strings/Solo Violin/Arco Vib                 | _f\.               | auto
+25  | Pizz       | vsco | Strings/Violin Section/Pizz;Strings/Viola Section/pizz;Strings/Cello Section/pizzT | _v2_(rr|RR)1 | auto
+26  | Strings    | vsco | Strings/Violin Section/susVib;Strings/Viola Section/susvib;Strings/Cello Section/susvib | | auto
+27  | AnlgBass   | own
+28  | Anlg Brs   | own
+29  | Chorus     | own
+30  | Texture 1  | own
+31  | Vib 1      | vcsl | Idiophones/Struck Idiophones/Vibraphone/Hard Mallets | _v2_rr1 | auto
+32  | Marimba    | vcsl | Idiophones/Struck Idiophones/Marimba         | _med_01            | auto
+33  | Tubular    | vcsl | Idiophones/Struck Idiophones/Tubular Bells 1 | _f_|_ff_           | auto
+34  | CeleWv     | vcsl | Idiophones/Struck Idiophones/Glockenspiel | soft_.*_01 | auto
+35  | HarpsiWv   | vcsl | Chordophones/Zithers/Harpsichord, Flemish    | ^Sustains/.*_rr1               | auto
+36  | E.P. Wv    | vcsl | Electrophones/TX81Z/FM Piano                 | _vl2               | auto
+37  | PipeWv     | vcsl | Aerophones/Edge-blown Aerophones/Pipe Organ/Loud | Man3Open | auto
+38  | Organ Wv   | vcsl | Aerophones/Edge-blown Aerophones/Renaissance Organ | ^8'/.*_rr1 | auto
+39  | TubaWv     | vsco | Brass/Tuba/sus                               |                    | auto
+40  | PiccoWv    | vsco | Woodwinds/Piccolo/Sus                        |                    | auto
+41  | S.SaxWv    | vcsl | Aerophones/Reed Aerophones/Saxello/Non-Vibrato | _vl2_ | auto
+42  | BassonWv   | vsco | Woodwinds/Bassoon/sus                        |                    | auto
+43  | RecoWv     | vcsl | Aerophones/Edge-blown Aerophones/Baroque Alto Recorder | ^Sustain/.*_rr1 | auto
+44  | MuteTpWv   | vsco | Brass/Trumpet/harmonM-sus                    | _v3_               | auto
+45  | GutWv      | own
+46  | 12StrWv    | own
+47  | Bass Wv    | own
+48  | Cello Wv   | vsco | Strings/Cello Section/susvib                 |                    | auto
+49  | ContraWv   | vsco | Strings/Solo Contrabass/SusVib               |                    | auto
+50  | Xylo Wv    | vcsl | Idiophones/Struck Idiophones/Xylophone       | ^Hard Mallets/.*_ff_01         | auto
+51  | GlockWv    | vcsl | Idiophones/Struck Idiophones/Glockenspiel | loud_.*_01 | auto
+52  | Harp Wv    | vcsl | Chordophones/Composite Chordophones/Concert Harp | _mf1           | auto
+53  | SitarWv    | own
+54  | StlDrmWv   | own
+55  | MtReedWv   | vcsl | Aerophones/Free Aerophones/Harmonica-Hohner-Super64 | ^Sustains/Normal | auto
+56  | Vox Attack | own
+57  | AnlgSaw 1  | own
+58  | AnlgSaw 2  | own
+59  | Digital 1  | own
+60  | Digital 2  | own
+61  | Digital 3  | own
+62  | Pulse 10   | own
+63  | Pulse 25   | own
+64  | Pulse 50   | own
+65  | Tri        | own
+66  | Piano Np   | vcsl | Chordophones/Zithers/Grand Piano, Steinway B/NoSus | _vl3_rr1 | attack
+67  | E.P. Np    | vcsl | Electrophones/TX81Z/FM Piano                 | _vl3               | attack
+68  | Vibe Np    | vcsl | Idiophones/Struck Idiophones/Vibraphone/Hard Mallets | _v2_rr1 | attack
+69  | DmpPiano   | vcsl | Chordophones/Zithers/Upright Piano, Knight/Sustains | _vl2_rr1 | attack
+70  | Bottle 1   | own
+71  | Bottle 2   | own
+72  | Bottle 3   | own
+73  | Tube       | own
+74  | Vocal Ga   | own
+75  | Vocal Ba   | own
+76  | Sax trans  | vcsl | Aerophones/Reed Aerophones/Tenor Saxophone/Non-Vibrato | _vl3_rr1 | attack
+77  | Bow trans  | vsco | Strings/Violin Section/susVib                |                    | attack
+78  | Texture 5  | own
+79  | Texture 6  | own
+80  | Bamboo     | vcsl | Idiophones/Struck Idiophones/Balafon         | ^Hard Mallet/.*_vl2_rr1           | auto
+81  | Cup Echo   | own
+82  | Digi Atk   | own
+83  | Texture 3  | vcsl | Idiophones/Struck Idiophones/Woodblock       | wood_click_f_rr1   | auto
+84  | Texture 4  | vcsl | Idiophones/Struck Idiophones/Guiro           | Guiro_Fast_rr1     | auto
+85  | Water      | own
+86  | Steam      | own
+87  | Narrow     | own
+88  | Airy       | own
+89  | Texture 2  | own
+90  | Noise      | own
+91  | Bell mix   | vcsl | Idiophones/Struck Idiophones/Hand Chimes     | sus_.*_r01         | auto
+92  | Breath Vox | own
+93  | BD1        | vcsl | Membranophones/Struck Membranophones/Bass Drum 1 | BDrumNew_hit_v\d_rr1 | auto
+94  | BD2        | own
+95  | BD3        | vcsl | Membranophones/Struck Membranophones/Bass Drum 2 | bassdrum_hit_f\. | auto
+96  | BD4        | own
+97  | SD1        | vcsl | Membranophones/Struck Membranophones/Snare Drum, Modern 1 | HitSN_v\d_rr1 | auto
+98  | SD2        | vcsl | Membranophones/Struck Membranophones/Snare Drum, Modern 2 | HitSN_v\d_rr1 | auto
+99  | SD3        | vcsl | Membranophones/Struck Membranophones/Snare Drum, Modern 3 | rimshot.*rr1 | auto
+100 | SD roll    | vcsl | Membranophones/Struck Membranophones/Snare Drum, Modern 1 | rollSN       | auto
+101 | Rim        | vcsl | Membranophones/Struck Membranophones/Snare Drum, Modern 3 | Xstick.*rr1 | auto
+102 | Tom 1      | vcsl | Membranophones/Struck Membranophones/Tom 1   | HitM_v\d_rr1        | auto
+103 | Tom 2      | vcsl | Membranophones/Struck Membranophones/Tom 2   | HitM_v\d_rr1        | auto
+104 | HH closed  | vcsl | Idiophones/Struck Idiophones/Hi-Hat Cymbal   | HitC_v3_rr1        | auto
+105 | HH open    | vcsl | Idiophones/Struck Idiophones/Hi-Hat Cymbal   | HitO_rr1           | auto
+106 | Crash      | vcsl | Idiophones/Struck Idiophones/Suspended Cymbal 2 | hit_fff1        | auto
+107 | Ride       | vcsl | Idiophones/Struck Idiophones/Suspended Cymbal 1 | hit_bell_mf1    | auto
+108 | Claps      | vcsl | Idiophones/Struck Idiophones/Claps           | ^Clap_rr1            | auto
+109 | Cowbell    | vcsl | Idiophones/Struck Idiophones/Cowbells        | Cowbell1_Hit.*rr1  | auto
+110 | Tambrn     | vcsl | Idiophones/Struck Idiophones/Tambourine 1    | Tamb1_Hit.*rr1     | auto
+111 | Shaker     | vcsl | Idiophones/Struck Idiophones/Shaker, Small   | Mid_Shaker_Slap    | auto
+112 | Analg Perc | own
+c1  | Kick       | vcsl | Membranophones/Struck Membranophones/Bass Drum 1 | BDrumNew_hit_v\d_rr1 | auto
+c2  | SD 1 Dry   | vcsl | Membranophones/Struck Membranophones/Snare Drum, Modern 1 | HitNS_v\d_rr1 | auto
+c3  | SD 1 Rim   | vcsl | Membranophones/Struck Membranophones/Snare Drum, Modern 1 | _stick.*rr1 | auto
+c4  | SD 2       | vcsl | Membranophones/Struck Membranophones/Snare Drum, Modern 2 | HitSN_v\d_rr1 | auto
+c5  | SD 3       | vcsl | Membranophones/Struck Membranophones/Snare Drum, Modern 3 | HitSN_v\d_rr1 | auto
+c6  | Tom 1      | vcsl | Membranophones/Struck Membranophones/Tom 1   | HitS_v\d_rr1        | auto
+c7  | Tom 2      | vcsl | Membranophones/Struck Membranophones/Tom 2   | HitS_v\d_rr1        | auto
+c8  | HH Light   | vcsl | Idiophones/Struck Idiophones/Hi-Hat Cymbal   | HitC_v1_rr1        | auto
+c9  | HH Mid     | vcsl | Idiophones/Struck Idiophones/Hi-Hat Cymbal   | HitC_v2_rr1        | auto
+c10 | HH Heavy   | vcsl | Idiophones/Struck Idiophones/Hi-Hat Cymbal   | HitC_v4_rr1        | auto
+c11 | HH Open    | vcsl | Idiophones/Struck Idiophones/Hi-Hat Cymbal   | HitO_rr2           | auto
+c12 | HH Pedal   | vcsl | Idiophones/Struck Idiophones/Hi-Hat Cymbal   | Close_rr1          | auto

@@ -1,0 +1,15 @@
+University of Iowa Electronic Music Studios - Musical Instrument Samples (MIS)
+https://theremin.music.uiowa.edu/MIS.html
+
+Some of the waves in Evenkeel FM1's wave ROM are made from these recordings. The University of Iowa
+Electronic Music Studios state, on the page above (read 5 Dec 2026):
+
+  "The [samples] have been freely available on this website and may be downloaded and used for any
+   projects, without restrictions."
+
+They ask for no attribution; Evenkeel FM1 credits them anyway, with thanks:
+  Musical Instrument Samples, University of Iowa Electronic Music Studios (Lawrence Fritts, director).
+  The Studios welcome donations to support the collection (see the page above).
+
+These recordings are not dedicated to the public domain (they are not CC0); they are used here under the
+terms quoted above. Everything else in the wave ROM is CC0 (see README, "Licence and what ships").

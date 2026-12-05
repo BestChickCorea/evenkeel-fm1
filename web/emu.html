@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Evenkeel FM1 Emulator</title>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-Evenkeel-FM1-JieLi-SDK-exception -->
+<!-- The Evenkeel firmware's panel as it would run on the M-VAVE FM-1: the same C (engine/evkp_ui.c) that would run on the
+     device draws the 240x240 screen and sets the lights; this page is only the hardware around it. Built by
+     web/build_emu.sh (the firmware, the wave ROM and the factory voices are inside). -->
+<style>
+:root {
+  --page: #e9e6e1; --ink: #1d2126; --dim: #5d646c; --line: #cfcac3;
+  --body1: #2b2f35; --body2: #1c1f24; --edge: #0e1013; --print: #c9ced6; --printDim: #7f8791;
+  --key: #f2f0ec; --keyDown: #d8d4cd; --keyEdge: #b9b4ab; --black: #2e3238; --blackDown: #3c4148;
+  --k1: #ff6b4a; --k2: #ffc23a; --k3: #38d39f; --k4: #4aa8ff;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --page: #121417; --ink: #e8eaed; --dim: #9aa3ad; --line: #2a2e34; } }
+:root[data-theme="dark"] { --page: #121417; --ink: #e8eaed; --dim: #9aa3ad; --line: #2a2e34; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 20px max(4vw, 16px) 40px; }
+header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+h1 { font-size: 26px; letter-spacing: -.02em; margin: 0; }
+.sub { color: var(--dim); margin: 2px 0 0; }
+.tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.tools button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+.tools button:hover { border-color: var(--dim); }
+#stage { position: relative; width: 100%; }
+/* ---- the device ---- */
+#dev { position: relative; width: 1000px; height: 560px; transform-origin: 0 0; border-radius: 34px; user-select: none; -webkit-user-select: none; touch-action: none;
+  background: linear-gradient(170deg, var(--body1), var(--body2)); box-shadow: 0 1px 0 #ffffff14 inset, 0 -2px 0 #00000055 inset, 0 24px 50px #0000004d, 0 4px 10px #00000040; }
+#dev::after { content: ""; position: absolute; inset: 10px; border-radius: 26px; border: 1px solid #ffffff0d; pointer-events: none; }
+.brand { position: absolute; left: 44px; top: 22px; color: var(--print); font: 600 13px/1 system-ui, sans-serif; letter-spacing: .32em; }
+.brand b { color: #fff; letter-spacing: .12em; font-weight: 800; }
+.model { position: absolute; right: 44px; top: 22px; color: var(--printDim); font: 600 11px/1 system-ui, sans-serif; letter-spacing: .3em; }
+.bezel { position: absolute; left: 380px; top: 48px; width: 240px; height: 240px; padding: 0; border-radius: 6px; background: #000; box-shadow: 0 0 0 10px #07080a, 0 0 0 11px #ffffff12; }
+#screen { width: 240px; height: 240px; display: block; image-rendering: pixelated; border-radius: 2px; }
+.off { position: absolute; inset: 0; display: grid; place-items: center; background: #050607; color: #8a929c; font: 13px system-ui, sans-serif; text-align: center; border-radius: 2px; cursor: pointer; }
+.off strong { display: block; color: #fff; font-size: 16px; margin-bottom: 4px; }
+.knob { position: absolute; width: 64px; height: 64px; border-radius: 50%; cursor: ns-resize; touch-action: none;
+  background: radial-gradient(circle at 35% 30%, #4a4f57, #24272c 60%, #15171a); box-shadow: 0 3px 6px #0008, 0 0 0 4px #121418, 0 0 0 5px #ffffff10; }
+.knob::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: repeating-conic-gradient(#ffffff08 0 6deg, transparent 6deg 12deg); }
+.knob i { position: absolute; left: 50%; top: 6px; width: 4px; height: 16px; margin-left: -2px; border-radius: 2px; background: #f4f4f4; transform-origin: 2px 26px; }
+.knob.cap i { background: var(--c); box-shadow: 0 0 6px var(--c); }
+.knob.small { width: 54px; height: 54px; }
+.knob.small i { top: 5px; height: 13px; transform-origin: 2px 22px; }
+.lbl { position: absolute; color: var(--print); font: 700 10px/1 system-ui, sans-serif; letter-spacing: .12em; text-align: center; width: 90px; margin-left: -45px; pointer-events: none; }
+.lbl.c { color: var(--c); }
+.btn { position: absolute; width: 58px; height: 30px; border-radius: 8px; cursor: pointer; touch-action: none;
+  background: linear-gradient(#3a3f46, #2a2e34); box-shadow: 0 2px 0 #0b0c0e, 0 3px 6px #0006, 0 1px 0 #ffffff14 inset; }
+.btn.down { transform: translateY(2px); box-shadow: 0 0 0 #0b0c0e, 0 1px 2px #0006, 0 1px 0 #ffffff14 inset; }
+.btn .led { position: absolute; left: 50%; top: 7px; width: 22px; height: 4px; margin-left: -11px; border-radius: 2px; background: #15171a; transition: background .06s, box-shadow .06s; }
+.btn .led[data-l="1"] { background: #5a5040; }
+.btn .led[data-l="2"], .btn .led[data-l="3"].blink { background: #ffd27a; box-shadow: 0 0 8px #ffbf47; }
+.btn.rec .led[data-l="1"] { background: #5a2a2a; }
+.btn.rec .led[data-l="2"], .btn.rec .led[data-l="3"].blink { background: #ff5050; box-shadow: 0 0 9px #ff3030; }
+.btn.play .led[data-l="2"] { background: #ff9a3c; box-shadow: 0 0 8px #ff8a20; }
+.btn b { position: absolute; left: 0; right: 0; top: 14px; text-align: center; color: #d9dde3; font: 700 10px/1 system-ui, sans-serif; letter-spacing: .1em; }
+.tled { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #13301c; }
+.tled[data-l="2"] { background: #59f08a; box-shadow: 0 0 8px #3ee070; }
+.tled[data-l="1"] { background: #1d5a33; }
+/* the keys: silicone capsules, the sharps above */
+.key { position: absolute; border-radius: 16px; cursor: pointer; touch-action: none; }
+.key.w { width: 48px; height: 76px; background: linear-gradient(#fbfaf8, var(--key)); box-shadow: 0 3px 0 var(--keyEdge), 0 5px 8px #0007; }
+.key.b { width: 40px; height: 56px; background: linear-gradient(#41464e, var(--black)); box-shadow: 0 3px 0 #141619, 0 5px 8px #0008; }
+.key.w.down { background: var(--keyDown); transform: translateY(2px); box-shadow: 0 1px 0 var(--keyEdge), 0 2px 4px #0006; }
+.key.b.down { background: var(--blackDown); transform: translateY(2px); box-shadow: 0 1px 0 #141619, 0 2px 4px #0006; }
+.key i { position: absolute; left: 50%; bottom: 9px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: transparent; transition: background .05s, box-shadow .05s; }
+.key i[data-l="1"] { background: #ffffff40; }
+.key.w i[data-l="1"] { background: #00000022; }
+.key i[data-l="2"], .key i[data-l="3"].blink { background: #ffffff; box-shadow: 0 0 10px 3px #ffffffaa; }
+.key.w i[data-l="2"], .key.w i[data-l="3"].blink { background: #7ad7ff; box-shadow: 0 0 10px 3px #4ac0ffaa; }
+.key .cap { position: absolute; left: 0; right: 0; top: 9px; text-align: center; font: 700 11px/1 system-ui, sans-serif; color: #9a958c; pointer-events: none; }
+.key.b .cap { color: #8b929b; }
+.note { position: absolute; color: var(--printDim); font: 600 9px/1 system-ui, sans-serif; letter-spacing: .1em; }
+/* ---- around the device ---- */
+.guide { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px 28px; margin-top: 26px; }
+.guide section { min-width: 0; }
+.guide h2 { font-size: 15px; margin: 0 0 6px; }
+.guide p, .guide li { color: var(--dim); font-size: 14px; margin: 0 0 6px; }
+.guide ul { padding-left: 18px; margin: 0; }
+kbd { font: 12px ui-monospace, monospace; padding: 1px 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; color: var(--ink); }
+.msg { color: var(--dim); font-size: 13px; min-height: 1.4em; margin-top: 8px; }
+.msg.bad { color: #d24a3a; }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div>
+      <h1>Evenkeel FM1 on the FM-1</h1>
+      <p class="sub">The Evenkeel FM1 firmware's panel, as it would work on the M-VAVE FM-1. The screen and lights are drawn by the firmware's own code. <span id="build"></span></p>
+    </div>
+    <div class="tools">
+      <button type="button" id="midiBtn">Connect MIDI keyboard</button>
+      <button type="button" id="saveBtn">Back up</button>
+      <button type="button" id="loadBtn">Restore</button>
+      <button type="button" id="resetBtn">Factory reset</button>
+      <input type="file" id="loadFile" accept=".fm1,.bin" hidden>
+    </div>
+  </header>
+  <div id="stage"><div id="dev"></div></div>
+  <p class="msg" id="msg"></p>
+  <div class="guide">
+    <section>
+      <h2>Playing</h2>
+      <ul>
+        <li>One voice at a time, with all its own effects. <b>PRESETS</b> changes the voice, from any page: Preset 1, Preset 2, then Internal. <b>HOME</b> is the play screen.</li>
+        <li><b>Multi mode</b>: press <b>HOME</b> on the HOME screen (or GLO, Play mode). Sixteen parts, one a MIDI channel, and one effects chain for them all: the multi's. <b>PRESETS</b> changes the multi, <b>ALGORITHM</b> (or EDIT + a white key) the part the keys play. EDIT has the parts, FX the multi's effects. <b>HOME</b> again: back to voice mode.</li>
+        <li><b>OCT−</b> / <b>OCT+</b> shift the keys; both together go back to 0.</li>
+        <li><b>MASTER</b> is the volume.</li>
+      </ul>
+    </section>
+    <section>
+      <h2>Editing</h2>
+      <ul>
+        <li>A page button opens its page; tap it again to move on. <b>SELECT</b> turns the pages, <b>KNOB 1–4</b> set the four cards.</li>
+        <li>Hold <b>EDIT</b> (or <kbd>Shift</kbd>) and press a white key to choose what you edit: the first is the common settings, then elements 1–4, then operators 1–6.</li>
+        <li><b>ALGORITHM</b> changes the element's algorithm (FM) or wave (samples); in a drum set, the drum key. It's also on the Algorithm and Wave pages.</li>
+        <li>A sample element's <b>Character</b> page has drive and crush, and what an FM element hears of it. A model-engine wave (a plucked string, an organ, struck modes, a scanned string, a voice) gets its own pages of settings.</li>
+        <li>Voice mode (EDIT, page 1): turn <b>KNOB 1</b>, then <b>OCT+</b> changes it (<b>OCT−</b> keeps the old one).</li>
+        <li><b>SAVE</b>: choose the place and the name, then <b>OCT+</b> stores. Any voice fits any slot. Hold <b>SAVE</b> to undo your edits.</li>
+      </ul>
+    </section>
+    <section>
+      <h2>The arpeggiator and the computer keyboard</h2>
+      <ul>
+        <li><b>ARP</b> turns the arpeggiator on (mode, rate, octaves, latch, tempo).</li>
+        <li><b>The step sequencer</b> (SEQ): 16 patterns of up to 64 steps. <b>PLAY</b> starts and stops it. <b>REC</b> while stopped is step entry: play a note or a chord for each step, <b>OCT−</b> for a rest, <b>OCT+</b> to tie on; the grid shows where you are (<b>ALGORITHM</b> moves along). <b>REC</b> while it plays records live, onto the nearest steps (overdub or replace). The Step page edits one step; Pattern jobs clear, copy, double or transpose.</li>
+        <li>Keys: <kbd>A</kbd>–<kbd>'</kbd> are the white keys from F2, <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>Y</kbd> <kbd>U</kbd> <kbd>O</kbd> <kbd>P</kbd> <kbd>[</kbd> the sharps (the letters are on the keys). Hold <kbd>Shift</kbd> for EDIT: <kbd>Shift</kbd>+<kbd>A</kbd> common, <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>G</kbd> elements 1–4, <kbd>H</kbd> to <kbd>'</kbd> operators 1–6.</li>
+        <li><kbd>Z</kbd> <kbd>X</kbd> octave (and OCT− / OCT+ on the SAVE and voice mode pages), <kbd>Space</kbd> PLAY, <kbd>Enter</kbd> REC, <kbd>←</kbd> <kbd>→</kbd> SELECT, <kbd>↑</kbd> <kbd>↓</kbd> PRESETS, <kbd>,</kbd> <kbd>.</kbd> ALGORITHM.</li>
+        <li>Turn a knob by dragging up or down, or with the mouse wheel.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+<script>
+'use strict';
+const WASM_B64 = "@WASM@", ROM_B64 = "@ROM@", P1_B64 = "@P1@", P2_B64 = "@P2@";   /* the firmware, the wave ROM, the factory voices */
+const BUILD = "@BUILD@";
+const $ = id => document.getElementById(id);
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const toB64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
+const IMG = 0xFE00;
+
+/* ---- the panel, laid out as the FM-1's (screen in the middle, SELECT PRESETS ALGORITHM MASTER on the left,
+   KNOB 1-4 on the right, two rows of six buttons, the octave buttons, 27 keys F3-G5) ---- */
+const BTN = ['FX', 'SCL', 'ENV', 'LFO', 'EDIT', 'GLO', 'HOME', 'SAVE', 'ARP', 'SEQ', 'PLAY', 'REC', 'OCT−', 'OCT+'];
+const dev = $('dev');
+function el(tag, cls, x, y, html) { const e = document.createElement(tag); if (cls) e.className = cls; e.style.left = x + 'px'; e.style.top = y + 'px'; if (html) e.innerHTML = html; dev.appendChild(e); return e; }
+el('div', 'brand', 44, 22, 'EVENKEEL <b>FM1</b>');
+el('div', 'model', 0, 22, 'EVENKEEL FM1').style.left = '';
+const bezel = el('div', 'bezel', 380, 48);
+const canvas = document.createElement('canvas'); canvas.id = 'screen'; canvas.width = 240; canvas.height = 240; bezel.appendChild(canvas);
+const offEl = document.createElement('div'); offEl.className = 'off'; offEl.innerHTML = '<div><strong>Turn on</strong>Click to power up<br>(the browser needs a click for sound)</div>'; bezel.appendChild(offEl);
+const sctx = canvas.getContext('2d'), imgData = sctx.createImageData(240, 240);
+
+const knobs = [];
+function knob(enc, x, y, label, colour, small) {
+  const k = el('div', 'knob' + (colour ? ' cap' : '') + (small ? ' small' : ''), x, y, '<i></i>');
+  if (colour) k.style.setProperty('--c', colour);
+  const size = small ? 54 : 64;
+  const l = el('div', 'lbl' + (colour ? ' c' : ''), x + size / 2, y + size + 10, label);
+  if (colour) l.style.setProperty('--c', colour);
+  const st = { el: k, angle: 0, enc };
+  knobs[enc] = st;
+  const turn = d => { st.angle += d * 15; k.firstChild.style.transform = `rotate(${st.angle}deg)`; ui('encoder', enc, d); };
+  let lastY = null, acc = 0;
+  k.addEventListener('pointerdown', e => { power(); k.setPointerCapture(e.pointerId); lastY = e.clientY; acc = 0; e.preventDefault(); });
+  k.addEventListener('pointermove', e => { if (lastY === null) return; acc += (lastY - e.clientY) / scale; lastY = e.clientY; while (Math.abs(acc) >= 7) { const d = Math.sign(acc); acc -= 7 * d; turn(d); } });
+  const end = () => { lastY = null; };
+  k.addEventListener('pointerup', end); k.addEventListener('pointercancel', end);
+  k.addEventListener('wheel', e => { e.preventDefault(); power(); turn(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+  st.turn = turn;
+  return st;
+}
+/* left: SELECT PRESETS / ALGORITHM MASTER */
+knob(0, 70, 78, 'SELECT');
+knob(1, 220, 78, 'PRESETS');
+knob(2, 70, 192, 'ALGORITHM');
+/* MASTER: a pot, not an encoder */
+const master = el('div', 'knob', 220, 192, '<i></i>'); el('div', 'lbl', 252, 266, 'MASTER');
+let masterV = 102;
+function setMaster(v) { masterV = Math.max(0, Math.min(127, v)); master.firstChild.style.transform = `rotate(${-135 + 270 * masterV / 127}deg)`; ui('master', Math.round(masterV)); }
+{ let lastY = null; master.addEventListener('pointerdown', e => { power(); master.setPointerCapture(e.pointerId); lastY = e.clientY; e.preventDefault(); });
+  master.addEventListener('pointermove', e => { if (lastY === null) return; setMaster(masterV + (lastY - e.clientY) / scale * 0.8); lastY = e.clientY; });
+  master.addEventListener('pointerup', () => lastY = null);
+  master.addEventListener('wheel', e => { e.preventDefault(); setMaster(masterV + (e.deltaY < 0 ? 4 : -4)); }, { passive: false }); }
+/* right: KNOB 1-4, in the colours of the screen's cards */
+const KC = ['var(--k1)', 'var(--k2)', 'var(--k3)', 'var(--k4)'];
+knob(3, 666, 78, 'KNOB 1', KC[0]); knob(4, 816, 78, 'KNOB 2', KC[1]); knob(5, 666, 192, 'KNOB 3', KC[2]); knob(6, 816, 192, 'KNOB 4', KC[3]);
+master.firstChild.style.transform = `rotate(${-135 + 270 * masterV / 127}deg)`;
+
+/* the buttons: two rows of six under the screen, OCT- and OCT+ at the ends of the lower row */
+const btnEls = [];
+function button(i, x, y) {
+  const b = el('div', 'btn' + (i === 11 ? ' rec' : i === 10 ? ' play' : ''), x, y, `<span class="led"></span><b>${BTN[i]}</b>`);
+  btnEls[i] = b;
+  b.addEventListener('pointerdown', e => { power(); b.setPointerCapture(e.pointerId); b.classList.add('down'); ui('button', i, 1); e.preventDefault(); });
+  const up = () => { if (!b.classList.contains('down')) return; b.classList.remove('down'); ui('button', i, 0); };
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+}
+for (let i = 0; i < 6; ++i) button(i, 284 + 74 * i, 312);
+for (let i = 0; i < 6; ++i) button(6 + i, 284 + 74 * i, 352);
+button(12, 120, 352); button(13, 822, 352);
+const tled = el('div', 'tled', 284 + 74 * 4 + 25, 342 + 46);   /* the transport's green light, by PLAY */
+tled.style.left = (284 + 74 * 4 + 25) + 'px'; tled.style.top = '388px';
+
+/* the keys */
+const WHITE = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26];
+const keyEls = [];
+const kx0 = 98, kw = 51;
+function keyX(i) { const w = WHITE.indexOf(i); if (w >= 0) return kx0 + w * kw; return kx0 + WHITE.indexOf(i - 1) * kw + kw / 2 + 5; }
+const down = new Map();
+function keyEl(i) {
+  const black = WHITE.indexOf(i) < 0;
+  const k = el('div', 'key ' + (black ? 'b' : 'w'), keyX(i), black ? 404 : 462, '<i></i>');
+  keyEls[i] = k;
+  k.addEventListener('pointerdown', e => { power(); k.releasePointerCapture && k.releasePointerCapture(e.pointerId); press(i, 100); down.set(e.pointerId, i); e.preventDefault(); });
+  k.addEventListener('pointerenter', e => { if (e.buttons && down.has(e.pointerId) && down.get(e.pointerId) !== i) { release(down.get(e.pointerId)); press(i, 100); down.set(e.pointerId, i); } });
+}
+for (let i = 0; i < 27; ++i) keyEl(i);
+['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, e => { if (down.has(e.pointerId)) { release(down.get(e.pointerId)); down.delete(e.pointerId); } }));
+const held = new Set();
+function press(i, v) { if (held.has(i)) return; held.add(i); keyEls[i].classList.add('down'); ui('key', i, v); }
+function release(i) { if (!held.has(i)) return; held.delete(i); keyEls[i].classList.remove('down'); ui('key', i, 0); }
+el('div', 'note', 102, 544, 'F2'); el('div', 'note', kx0 + 15 * kw + 6, 544, 'G4');
+
+/* fit the device to the page */
+let scale = 1;
+function fit() { const w = $('stage').clientWidth; scale = Math.min(1, w / 1000); dev.style.transform = `scale(${scale})`; $('stage').style.height = (560 * scale) + 'px'; }
+window.addEventListener('resize', fit); fit();
+
+/* ---- the firmware and the engine (on the audio thread) ---- */
+const ENGINE = `
+function handle(x, m, reply, now) {
+  const M = () => new Uint8Array(x.memory.buffer);
+  switch (m.type) {
+    case 'ui':
+      if (m.f === 'button') x.ui_button(m.a, m.b);
+      else if (m.f === 'encoder') x.ui_encoder(m.a, m.b);
+      else if (m.f === 'key') x.ui_key(m.a, m.b);
+      else if (m.f === 'master') x.ui_master(m.a);
+      break;
+    case 'midi': x.midi_in(m.st, m.d1, m.d2); break;
+    case 'frame': {
+      const drawn = x.ui_frame(now());
+      const r = { leds: M().slice(x.ui_leds(), x.ui_leds() + 42), state: x.ui_state() };
+      if (drawn) r.fb = new Uint16Array(x.memory.buffer.slice(x.ui_fb(), x.ui_fb() + 240 * 240 * 2));
+      const s = x.ui_stored();
+      if (s & 1) r.internal = M().slice(x.image_buffer(0), x.image_buffer(0) + x.image_bytes(0));
+      if (s & 16) r.util = M().slice(x.util_buffer(), x.util_buffer() + 64);
+      if (s & 32) r.song = M().slice(x.song_buffer(), x.song_buffer() + x.song_bytes());
+      reply(r);
+      break;
+    }
+    case 'dump': reply({ dump: { internal: M().slice(x.image_buffer(0), x.image_buffer(0) + x.image_bytes(0)), util: M().slice(x.util_buffer(), x.util_buffer() + 64), song: M().slice(x.song_buffer(), x.song_buffer() + x.song_bytes()) } }); break;
+    default: break;
+  }
+}
+function boot(x, m, sr) {
+  const M = () => new Uint8Array(x.memory.buffer);
+  M().set(m.rom, x.rom_buffer());
+  x.init(sr, m.rom.length);
+  M().set(m.p1.subarray(0, x.image_bytes(1)), x.image_buffer(1));
+  M().set(m.p2.subarray(0, x.image_bytes(2)), x.image_buffer(2));
+  /* Internal, in the FM1's wide layout (any voice mode in any slot): kept, or the factory voices of Preset 1 with
+     bank D empty to store into */
+  if (m.internal && m.internal.length === x.image_bytes(0)) M().set(m.internal, x.image_buffer(0));
+  else { M().set(m.p1.subarray(0, x.image_bytes(1)), x.image_buffer(0)); x.widen(0); x.empty_slots(0, 48, 16); }
+  if (m.song && m.song.length === x.song_bytes()) { M().set(m.song, x.song_buffer()); x.song_loaded(); }
+  if (m.util && m.util.length === 64 && (m.util[0] === 0xE8 || m.util[0] === 0xE9)) { M().set(m.util, x.util_buffer()); x.util_apply(); }
+  if (m.internal && m.internal.length === x.image_bytes(0)) x.relevel();   /* (0.9.2: once; a fresh Internal is already) */
+  x.ui_start(m.start);
+}`;
+const WORKLET = ENGINE + `
+class FM1 extends AudioWorkletProcessor {
+  constructor() { super(); this.x = null; this.samples = 0; this.port.onmessage = e => this.msg(e.data); }
+  now() { return Math.floor(this.samples * 1000 / sampleRate); }
+  msg(m) {
+    if (m.type === 'boot') {
+      try { this.x = new WebAssembly.Instance(new WebAssembly.Module(m.bytes), {}).exports; boot(this.x, m, sampleRate); this.port.postMessage({ booted: true }); }
+      catch (e) { this.port.postMessage({ error: String(e && e.message || e) }); }
+      return;
+    }
+    if (this.x) handle(this.x, m, r => this.port.postMessage(r, r.fb ? [r.fb.buffer] : []), () => this.now());
+  }
+  process(inputs, outputs) {
+    const x = this.x, out = outputs[0];
+    if (!x) return true;
+    const n = out[0].length;
+    x.render(n); this.samples += n;
+    out[0].set(new Float32Array(x.memory.buffer, x.left(), n));
+    if (out[1]) out[1].set(new Float32Array(x.memory.buffer, x.right(), n));
+    return true;
+  }
+}
+registerProcessor('evenkeel-fm1-panel', FM1);`;
+
+let ctx = null, send = null, booting = false, waiting = false, lastState = null;
+const queue = [];
+function ui(f, a, b) { const m = { type: 'ui', f, a, b }; if (send) send(m); else queue.push(m); }
+function msg(t, bad) { $('msg').textContent = t || ''; $('msg').classList.toggle('bad', !!bad); }
+function bootMessage() {
+  const internal = store.get('fm1emu.internal'), util = store.get('fm1emu.settings'), song = store.get('fm1emu.patterns'), st = store.get('fm1emu.voice');
+  const s = st && +st >= 0 && +st < 192 ? +st : 64;      /* (memory * 64 + slot; Preset 1 A01 first) */
+  return { type: 'boot', bytes: b64(WASM_B64), rom: b64(ROM_B64), p1: b64(P1_B64), p2: b64(P2_B64), internal: internal ? b64(internal) : null, util: util ? b64(util) : null, song: song ? b64(song) : null, start: s };
+}
+function onEngine(d) {
+  if (d.error) { msg('The firmware did not start: ' + d.error, true); return; }
+  if (d.booted) { offEl.remove(); while (queue.length) send(queue.shift()); ui('master', Math.round(masterV)); return; }
+  if (d.dump) { dumpDone(d.dump); return; }
+  if (d.leds) {
+    waiting = false;
+    if (d.fb) blit(d.fb);
+    lights(d.leds);
+    if (d.state !== lastState) { lastState = d.state; store.set('fm1emu.voice', String(d.state)); }
+    if (d.internal) store.set('fm1emu.internal', toB64(d.internal));
+    if (d.util) store.set('fm1emu.settings', toB64(d.util));
+    if (d.song) store.set('fm1emu.patterns', toB64(d.song));
+  }
+}
+function blit(fb) {
+  const p = imgData.data;
+  for (let i = 0; i < 57600; ++i) { const v = fb[i], r = v >> 11, g = (v >> 5) & 63, b = v & 31; p[4 * i] = (r << 3) | (r >> 2); p[4 * i + 1] = (g << 2) | (g >> 4); p[4 * i + 2] = (b << 3) | (b >> 2); p[4 * i + 3] = 255; }
+  sctx.putImageData(imgData, 0, 0);
+}
+let blinkOn = true;
+function lights(l) {
+  blinkOn = (performance.now() % 500) < 250;
+  for (let i = 0; i < 14; ++i) { const e = btnEls[i].firstChild; if (e.dataset.l !== String(l[i])) e.dataset.l = l[i]; e.classList.toggle('blink', blinkOn); }
+  for (let i = 0; i < 27; ++i) { const e = keyEls[i].firstChild; if (e.dataset.l !== String(l[14 + i])) e.dataset.l = l[14 + i]; e.classList.toggle('blink', blinkOn); }
+  tled.dataset.l = l[41];
+}
+function frameLoop() { if (send && !waiting) { waiting = true; send({ type: 'frame' }); } requestAnimationFrame(frameLoop); }
+async function power() {
+  if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; }
+  if (booting) return; booting = true;
+  offEl.innerHTML = '<div><strong>Starting…</strong></div>';
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100, latencyHint: 'interactive' });
+    try {
+      try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }))); }
+      catch (e) { await ctx.audioWorklet.addModule('data:application/javascript;base64,' + btoa(WORKLET)); }
+      const node = new AudioWorkletNode(ctx, 'evenkeel-fm1-panel', { numberOfInputs: 0, outputChannelCount: [2] });
+      node.port.onmessage = e => onEngine(e.data);
+      node.connect(ctx.destination);
+      const bm = bootMessage();
+      node.port.postMessage(bm);
+      send = m => node.port.postMessage(m);
+    } catch (err) {
+      /* no audio thread (some browsers, opened from disk): the firmware on the page */
+      const bm = bootMessage();
+      const x = (await WebAssembly.instantiate(bm.bytes, {})).instance.exports;
+      const E = new Function(ENGINE + '; return { handle, boot };')();
+      let samples = 0; const now = () => Math.floor(samples * 1000 / ctx.sampleRate);
+      E.boot(x, bm, ctx.sampleRate);
+      const sp = ctx.createScriptProcessor(1024, 0, 2);
+      sp.onaudioprocess = e => {
+        const L = e.outputBuffer.getChannelData(0), R = e.outputBuffer.getChannelData(1);
+        for (let off = 0; off < L.length; off += 128) { x.render(128); samples += 128; L.set(new Float32Array(x.memory.buffer, x.left(), 128), off); R.set(new Float32Array(x.memory.buffer, x.right(), 128), off); }
+      };
+      sp.connect(ctx.destination);
+      send = m => E.handle(x, m, r => onEngine(r), now);
+      onEngine({ booted: true });
+    }
+    await ctx.resume();
+    requestAnimationFrame(frameLoop);
+  } catch (e) { msg('The browser would not start audio: ' + (e && e.message || e), true); ctx = null; booting = false; offEl.innerHTML = '<div><strong>Turn on</strong>Click to try again</div>'; }
+}
+offEl.addEventListener('click', power);
+
+/* the computer keyboard: the home row is the white keys from F2 (A = F2 ... ' = B3), the row above the sharps, so the
+   first eleven white keys (what EDIT's layer chooses with) are all there. Shift is EDIT, held. */
+const KEYMAP = { KeyA: 0, KeyW: 1, KeyS: 2, KeyE: 3, KeyD: 4, KeyR: 5, KeyF: 6, KeyG: 7, KeyY: 8, KeyH: 9, KeyU: 10, KeyJ: 11,
+  KeyK: 12, KeyO: 13, KeyL: 14, KeyP: 15, Semicolon: 16, BracketLeft: 17, Quote: 18 };
+const HOLDKEYS = { ShiftLeft: 4, ShiftRight: 4, KeyZ: 12, KeyX: 13, Space: 10, Enter: 11 };
+const heldButtons = new Set();
+function holdDown(b) { if (heldButtons.has(b)) return; heldButtons.add(b); btnEls[b].classList.add('down'); ui('button', b, 1); }
+function holdUp(b) { if (!heldButtons.has(b)) return; heldButtons.delete(b); btnEls[b].classList.remove('down'); ui('button', b, 0); }
+window.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'INPUT') return;
+  const c = e.code;
+  if (c in KEYMAP) { if (!e.repeat) { power(); press(KEYMAP[c], 100); } e.preventDefault(); return; }
+  if (e.repeat) { if (c in HOLDKEYS || c.startsWith('Arrow')) e.preventDefault(); if (c === 'Comma' || c === 'Period') { knobs[2].turn(c === 'Period' ? 1 : -1); e.preventDefault(); } return; }
+  if (c in HOLDKEYS) { power(); holdDown(HOLDKEYS[c]); e.preventDefault(); return; }
+  if (c === 'ArrowLeft' || c === 'ArrowRight') { power(); knobs[0].turn(c === 'ArrowRight' ? 1 : -1); e.preventDefault(); }
+  if (c === 'ArrowUp' || c === 'ArrowDown') { power(); knobs[1].turn(c === 'ArrowUp' ? 1 : -1); e.preventDefault(); }
+  if (c === 'Comma' || c === 'Period') { power(); knobs[2].turn(c === 'Period' ? 1 : -1); e.preventDefault(); }
+});
+window.addEventListener('keyup', e => {
+  const c = e.code;
+  if (c in KEYMAP) { release(KEYMAP[c]); return; }
+  if (c in HOLDKEYS) holdUp(HOLDKEYS[c]);
+});
+window.addEventListener('blur', () => { [...heldButtons].forEach(holdUp); [...held].forEach(release); });
+/* the letters on the keys */
+{ const letter = {}; Object.entries(KEYMAP).forEach(([c, i]) => letter[i] = c === 'Semicolon' ? ';' : c === 'Quote' ? "'" : c === 'BracketLeft' ? '[' : c.slice(3));
+  keyEls.forEach((k, i) => { if (letter[i]) { const s = document.createElement('span'); s.className = 'cap'; s.textContent = letter[i]; k.appendChild(s); } }); }
+
+/* MIDI in, as the FM-1's TRS / USB MIDI in */
+$('midiBtn').addEventListener('click', async () => {
+  power();
+  if (!navigator.requestMIDIAccess) { msg('This browser has no Web MIDI (Chrome, Edge and Firefox do).', true); return; }
+  try {
+    const acc = await navigator.requestMIDIAccess();
+    const hook = () => { let n = 0; acc.inputs.forEach(inp => { n++; inp.onmidimessage = ev => { const [st, d1 = 0, d2 = 0] = ev.data; if (st === 0xF0 || st === 0xFE) return; if (send) send({ type: 'midi', st, d1, d2 }); }; }); msg(n ? `MIDI in: ${n} input${n > 1 ? 's' : ''} connected.` : 'No MIDI inputs found.'); };
+    hook(); acc.onstatechange = hook;
+  } catch (e) { msg('MIDI was not allowed: ' + e.message, true); }
+});
+/* back up and restore: the internal memory, the utility settings and the song (as the device would over USB) */
+let dumpDone = () => {};
+$('saveBtn').addEventListener('click', () => {
+  if (!send) { msg('Turn the FM-1 on first.'); return; }
+  dumpDone = d => {
+    const head = new TextEncoder().encode('EKFM1BAK'), parts = [d.internal, d.util, d.song];
+    const out = new Uint8Array(8 + 12 + parts.reduce((a, p) => a + p.length, 0)); out.set(head, 0);
+    const dv = new DataView(out.buffer); let o = 20; parts.forEach((p, i) => { dv.setUint32(8 + 4 * i, p.length, true); out.set(p, o); o += p.length; });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out])); a.download = 'Evenkeel FM1 backup.fm1'; a.click();
+    msg('Backed up: the internal voices and multis, the settings and the patterns.');
+  };
+  send({ type: 'dump' });
+});
+$('loadBtn').addEventListener('click', () => $('loadFile').click());
+$('loadFile').addEventListener('change', async () => {
+  const f = $('loadFile').files[0]; if (!f) return;
+  const b = new Uint8Array(await f.arrayBuffer());
+  if (new TextDecoder().decode(b.subarray(0, 8)) !== 'EKFM1BAK') { msg('That is not an Evenkeel FM1 backup.', true); return; }
+  const dv = new DataView(b.buffer); let o = 20; const parts = [0, 1, 2].map(i => { const n = dv.getUint32(8 + 4 * i, true), p = b.subarray(o, o + n); o += n; return p; });
+  store.set('fm1emu.internal', toB64(parts[0])); store.set('fm1emu.settings', toB64(parts[1])); if (parts[2].length) store.set('fm1emu.patterns', toB64(parts[2]));
+  msg('Restored. Reloading…'); setTimeout(() => location.reload(), 400);
+});
+$('resetBtn').addEventListener('click', () => {
+  if ($('resetBtn').dataset.sure !== '1') { $('resetBtn').dataset.sure = '1'; $('resetBtn').textContent = 'Click again to reset'; setTimeout(() => { $('resetBtn').dataset.sure = ''; $('resetBtn').textContent = 'Factory reset'; }, 3000); return; }
+  ['internal', 'settings', 'patterns', 'voice'].forEach(k => store.del('fm1emu.' + k)); msg('Back to the factory voices. Reloading…'); setTimeout(() => location.reload(), 400);
+});
+$('build').textContent = BUILD;
+/* a dark screen until power */
+sctx.fillStyle = '#050607'; sctx.fillRect(0, 0, 240, 240);
+</script>
+</body>
+</html>

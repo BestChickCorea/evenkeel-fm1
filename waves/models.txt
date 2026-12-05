@@ -1,0 +1,35 @@
+# The model engines' waves (engine/evkp_models.h): each becomes a wave entry in the ROM (flag 4, no samples), numbered
+# from 161 (source 3, wave 0 on). One a line: number | name | type | twelve settings | level (half dB)
+# type: pluck, tonewheel, modal, scan, formant. A voice may also give the element settings of its own.
+1  | Nylon Pluck  | pluck     | 50 70 60 40 20 0 0 0 0 0 0 0         | 0
+2  | Steel Pluck  | pluck     | 100 90 25 25 60 0 0 0 0 0 0 0        | 0
+3  | Harp         | pluck     | 70 100 40 60 80 0 0 0 0 0 0 0        | 0
+4  | Koto         | pluck     | 110 60 20 15 90 0 0 0 0 0 0 0        | 0
+5  | Bass Pluck   | pluck     | 40 85 70 50 30 0 0 0 0 0 0 0         | 0
+6  | Clavi Pluck  | pluck     | 127 30 10 10 110 0 0 0 0 0 0 0       | 0
+7  | Jazz 888     | tonewheel | 8 8 8 0 0 0 0 0 0 2 70 10            | 0
+8  | Full Organ   | tonewheel | 8 8 8 8 8 8 8 8 8 0 40 20            | 0
+9  | Gospel       | tonewheel | 8 8 8 8 0 0 0 0 8 1 60 12            | 0
+10 | Rock Organ   | tonewheel | 8 8 8 0 0 0 0 0 0 2 90 25            | 0
+11 | Soft Organ   | tonewheel | 0 0 8 4 0 0 0 0 0 0 20 5             | 0
+12 | Theatre      | tonewheel | 6 4 8 6 4 6 2 2 4 0 30 15            | 0
+13 | Principal    | tonewheel | 0 0 8 6 0 4 0 0 0 0 60 64            | 0
+14 | Flute Pipes  | tonewheel | 0 0 8 5 0 0 0 0 0 0 90 64            | 0
+15 | Plenum       | tonewheel | 6 0 8 7 5 6 0 4 4 0 50 64            | 0
+16 | Marimba      | modal     | 0 70 60 30 40 64 0 0 0 0 0 0         | 0
+17 | Vibes        | modal     | 0 105 20 40 70 64 0 0 0 0 0 0        | 0
+18 | Glocken      | modal     | 1 100 30 20 100 64 0 0 0 0 0 0       | 0
+19 | Church Bell  | modal     | 2 110 30 40 90 64 0 10 0 0 0 0       | 0
+20 | Glass        | modal     | 3 100 40 30 90 64 0 0 0 0 0 0        | 0
+21 | Bowed Glass  | modal     | 3 100 40 30 60 64 50 0 0 0 0 0       | 0
+22 | Tom          | modal     | 5 55 60 20 70 64 0 0 0 0 0 0         | 4
+23 | Wood Block   | modal     | 7 35 90 30 110 64 0 0 0 0 0 0        | 12
+24 | Scan Soft    | scan      | 40 30 20 40 60 60 0 20 0 0 0 0       | 6
+25 | Scan Bright  | scan      | 90 15 10 30 20 80 0 110 0 0 0 0      | 0
+26 | Scan Pad     | scan      | 20 8 6 50 70 30 0 10 0 0 0 0         | 6
+27 | Scan Fixed   | scan      | 60 20 10 25 30 70 1 60 0 0 0 0       | 0
+28 | Choir Ah     | formant   | 0 1 10 64 64 60 20 0 0 0 0 0         | 0
+29 | Choir Oo     | formant   | 127 2 20 64 64 50 20 0 0 0 0 0       | -12
+30 | Bass Oh      | formant   | 96 0 20 64 64 40 20 0 0 0 0 0        | 0
+31 | Soprano Ee   | formant   | 32 3 10 64 64 70 15 0 0 0 0 0        | -12
+32 | Breathy Ah   | formant   | 0 2 90 64 70 40 30 0 0 0 0 0         | 0

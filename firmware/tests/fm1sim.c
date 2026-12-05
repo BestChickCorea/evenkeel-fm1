@@ -1,0 +1,153 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-Evenkeel-FM1-JieLi-SDK-exception */
+/* An FM-1 running Evenkeel FM1, simulated on a computer for the install and transfer protocols only: felucca-bsp's
+ * update entry (chip/ota.c) and update loader (loader/ldr_core.c), and Evenkeel's page transfers (firmware/evk_page.c),
+ * on a 1 MiB flash in memory. SysEx comes and goes as lines of hex on stdin / stdout (F0 .. F7), so a test can drive
+ * it as a MIDI port (web/installer/test_install.mjs).
+ *
+ *   fm1sim FLASH.bin TAIL_LEN TAIL_CRC32 [OUT.bin]     FLASH.bin: the flash at the start (its head gives the chip key)
+ *
+ * It runs as the app (identity FM-1_7073) until an update commits, then as the loader (ota-FM-1_900) until the
+ * write is done, then as the app again. At the end of stdin it writes the flash to OUT.bin (or FLASH.bin). */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/select.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#define FELUCCA_ID "FM-1_7073"
+static uint8_t flash[0x100000];
+static uint32_t ota_now_ms(void) { struct timeval t; gettimeofday(&t, 0); return (uint32_t)(t.tv_sec * 1000 + t.tv_usec / 1000); }
+static void ota_idle(void);
+static int ota_erase(uint32_t off) { if (off & 0xFFF) return -8; memset(flash + off, 0xFF, 0x1000); return 0; }
+static int ota_prog(uint32_t off, const void* p, uint32_t n) { const uint8_t* s = p; for (uint32_t i = 0; i < n; ++i) flash[off + i] &= s[i]; return 0; }
+static int ota_fread(uint32_t off, void* p, uint32_t n) { memcpy(p, flash + off, n); return 0; }
+static void ota_show(uint32_t step, int32_t code) { fprintf(stderr, "sim: update step %u code %d\n", step, code); }
+static int mode;                                  /* 0 the app, 1 the loader */
+static void ota_commit(const uint8_t* parm) { (void)parm; fprintf(stderr, "sim: committed, the loader starts\n"); mode = 1; }
+static int ota_wire_send(const uint8_t* p, uint32_t n)
+{
+    for (uint32_t i = 0; i < n; ++i) printf("%02X", p[i]);
+    printf("\n"); fflush(stdout);
+    return 0;
+}
+static uint8_t frame[1024], frame_ready, upgrade_req;
+static uint32_t frame_len;
+static int ota_frame_get(const uint8_t** p, uint32_t* n) { if (!frame_ready) return 0; *p = frame; *n = frame_len; return 1; }
+static void ota_frame_done(void) { frame_ready = 0; }
+static int eof;
+static void take_line(const char* s)
+{
+    uint8_t b[2048]; uint32_t n = 0;
+    while (s[0] && s[1] && n < sizeof b) { unsigned v; if (sscanf(s, "%2x", &v) != 1) break; b[n++] = (uint8_t)v; s += 2; }
+    if (n < 2 || b[0] != 0xF0 || b[n - 1] != 0xF7) return;
+    if (n == 6 && b[1] == 0x22 && b[2] == 0x24 && b[3] == 0x35 && b[4] == 0x7F) { upgrade_req = 1; return; }
+    if (frame_ready || n - 2 > sizeof frame) return;          /* (one frame at a time, as usb.c) */
+    memcpy(frame, b + 1, n - 2); frame_len = n - 2; frame_ready = 1;
+}
+static void ota_idle(void)
+{
+    static char line[4200]; static size_t at;
+    fd_set fs; struct timeval tv = {0, 1000};
+    FD_ZERO(&fs); FD_SET(0, &fs);
+    if (eof || select(1, &fs, 0, 0, &tv) <= 0) return;
+    char c;
+    while (read(0, &c, 1) == 1) {
+        if (c == '\n') { line[at] = 0; take_line(line); at = 0; return; }
+        if (at < sizeof line - 1) line[at++] = c;
+    }
+    eof = 1;
+}
+#include "../bsp/chip/ota.c"
+
+/* the loader's part (ldr_core.c), on the same flash */
+static int ldr_fread(uint32_t off, void* p, uint32_t n) { return ota_fread(off, p, n); }
+static int ldr_erase(uint32_t off) { memset(flash + off, 0xFF, 0x1000); return 0; }
+static int ldr_prog(uint32_t off, const void* p, uint32_t n) { return ota_prog(off, p, n); }
+static void ldr_record_clear(void) {}
+static void ldr_progress(uint32_t done, uint32_t total) { (void)done; (void)total; }
+#include "../bsp/loader/ldr_core.c"
+
+/* the page's transfers */
+enum { TAIL_AT = 0x93000u, TAIL_END = 0xE0000u };
+static uint32_t tail_len, tail_crc;
+static uint8_t tail_ok;
+static uint8_t internal[96256], settings[64], song[7236];
+static uint32_t crc32(const uint8_t* p, uint32_t n, uint32_t c)
+{
+    c = ~c;
+    while (n--) { c ^= *p++; for (int k = 0; k < 8; ++k) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); }
+    return ~c;
+}
+static uint8_t* page_space(int s, uint32_t* len)
+{
+    switch (s) {
+        case 0: *len = sizeof internal; return internal;
+        case 1: *len = sizeof settings; return settings;
+        case 2: *len = sizeof song; return song;
+        default: *len = 0; return 0;
+    }
+}
+static int page_sector(uint32_t at, const uint8_t* buf) { ota_erase(at); return ota_prog(at, buf, 0x1000); }
+static void page_tail(int on) { fprintf(stderr, "sim: the tail %s\n", on ? "plays" : "is off"); }
+static int page_tail_check(void) { return crc32(flash + TAIL_AT, tail_len, 0) == tail_crc; }
+static void page_lock(int on) { (void)on; }
+static int commits;
+static void page_commit(void) { commits++; fprintf(stderr, "sim: commit (internal crc %08x)\n", crc32(internal, sizeof internal, 0)); }
+static int sim_flash_ok = 1;                      /* FM1SIM_NOFLASH=1: as an FM-1 whose flash check failed */
+#define PAGE_FLASH_OK sim_flash_ok
+#define PAGE_FLASH_ID 0x856014u
+#define PAGE_FLASH_MODE 0u
+#define PAGE_SPLIT 0u
+static void sim_load(uint8_t* b) { b[0] = 41; b[1] = 77; b[2] = 16; b[3] = 16; b[4] = 2; b[5] = 3; b[6] = 0; b[7] = (uint8_t)sim_flash_ok; b[8] = 9; b[9] = 30; b[10] = 45; b[11] = 110; b[12] = 220; b[13] = 0x55; b[14] = 1; b[15] = 0xF2; }
+#define PAGE_LOAD sim_load
+#define PAGE_TAIL_LEN tail_len
+#define PAGE_TAIL_CRC tail_crc
+#include "../evk_page.c"
+
+int main(int argc, char** argv)
+{
+    if (argc < 4) { fprintf(stderr, "usage: fm1sim FLASH.bin TAIL_LEN TAIL_CRC32 [OUT.bin]\n"); return 2; }
+    FILE* f = fopen(argv[1], "rb");
+    if (!f) { perror(argv[1]); return 2; }
+    memset(flash, 0xFF, sizeof flash);
+    if (fread(flash, 1, sizeof flash, f) == 0) { fclose(f); return 2; }
+    fclose(f);
+    if (getenv("FM1SIM_NOFLASH")) sim_flash_ok = 0;
+    tail_len = (uint32_t)strtoul(argv[2], 0, 0); tail_crc = (uint32_t)strtoul(argv[3], 0, 0);
+    for (uint32_t i = 0; i < sizeof internal; ++i) internal[i] = (uint8_t)(i * 7u);
+    tail_ok = (uint8_t)page_tail_check();
+    while (!eof) {
+        ota_idle();
+        if (mode == 0) {
+            const uint32_t d = ota_service();
+            if (d >= 7u && ota_dec[2] >= 0x70u && ota_dec[2] <= 0x76u) page_service(d);
+            if (upgrade_req) { upgrade_req = 0; ota_session(); }
+        } else {
+            /* the loader answers as ota-FM-1_900 */
+            const uint8_t* p; uint32_t n;
+            if (ota_frame_get(&p, &n)) {
+                uint8_t dec[64];
+                const uint32_t dn = ota_unpack7(p, n, dec, sizeof dec);
+                ota_frame_done();
+                if (dn == 7 && dec[0] == 0 && dec[1] == 0x59 && dec[2] == 0x11) {
+                    static const char ID[] = "ota-FM-1_900";
+                    uint8_t id[27] = {0};
+                    memcpy(id, ID, sizeof ID - 1);
+                    ota_send_msg(0x11, id, sizeof id);
+                }
+            }
+            if (upgrade_req) {
+                upgrade_req = 0;
+                const int rc = ldr_session();
+                fprintf(stderr, "sim: loader session %d\n", rc);
+                if (rc == 0) { mode = 0; fprintf(stderr, "sim: restarted as the new app\n"); }
+            }
+        }
+    }
+    f = fopen(argc > 4 ? argv[4] : argv[1], "wb");
+    if (f) { fwrite(flash, 1, sizeof flash, f); fclose(f); }
+    fprintf(stderr, "sim: done (commits %d)\n", commits);
+    return 0;
+}
