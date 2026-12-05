@@ -8,6 +8,49 @@ separate project from Evenkeel; the plan is the work order doc (Evenkeel FM1 wor
 Evenkeel FM1 is not affiliated with, made or endorsed by Yamaha or M-VAVE. SY77 is a Yamaha product name, used here
 only to say which voice files it reads.
 
+## Installing
+
+Unofficial firmware, at your own risk: not made, supported or endorsed by M-VAVE or Yamaha. Each release passes its
+tests in the emulator and against a simulated FM-1 before it goes out, and it has run on a real FM-1, but not on many.
+
+Download `Evenkeel-FM1-<version>.zip` from [Releases](../../releases) and unzip it. You need:
+- an M-VAVE FM-1;
+- Chrome or Edge on a computer (Web MIDI; Safari and Firefox won't do);
+- a USB cable that carries data, plugged straight into the computer, and nothing else using the FM-1 (close the DAW).
+
+Try it first if you like: `Evenkeel FM1 Emulator.html` runs the same firmware in the browser, no FM-1 needed.
+
+1. **Back up first** (optional, recommended). The page can't read out the stock firmware; if you want a copy, read it
+   out with [M-Flasher](https://github.com/jvitkauskas/m-flasher). If Evenkeel is already on, **Back up** on the page
+   saves your voices, multis, settings and patterns to a file.
+2. Open `Evenkeel FM1.html` in Chrome or Edge and allow MIDI when it asks. The page holds the firmware and the
+   sounds; nothing is downloaded.
+3. **Connect FM-1**, then **Install Evenkeel FM1**: the FM-1 checks the package, restarts into its update mode and
+   writes it (about a minute). Don't unplug it.
+4. **Send the sounds**: half of the sample waves don't fit the package and go over next (about half a minute).
+5. Updating later: the same steps with the newer page. Voices, multis, settings and patterns stay on the FM-1.
+
+`SHA256SUMS` lists the files' checksums; `evenkeel-fm1-<version>.fwsc` and `sound-tail.bin` are the same package and
+sounds the page holds, for other tools.
+
+### Going back to stock, or if it goes wrong
+- Any FM-1 installer can put another firmware on, M-VAVE's official V15 included
+  ([The Firmware Hub](https://thefirmwarehub.com/) has them).
+- Install cut off? Connect and install again: the FM-1 waits in update mode until it's done.
+- Won't start? Two failed starts in a row drop the FM-1 into its update mode by itself; install again from the page.
+- If no installer finds it, `fm1_rescue_evenkeel.py` (in the zip, and `firmware/bsp/tools/`) puts M-VAVE's stock
+  firmware back through the chip's own update mode (its mask-ROM UBOOT):
+  ```
+  python3 -m venv ~/fm1-rescue && ~/fm1-rescue/bin/pip install pyusb libusb-package
+  sudo ~/fm1-rescue/bin/python3 fm1_rescue_evenkeel.py V15.fwsc V16.fwsc            # check and back up only
+  sudo ~/fm1-rescue/bin/python3 fm1_rescue_evenkeel.py V15.fwsc V16.fwsc --write    # then write stock
+  ```
+  The packages are M-VAVE's own (m-vave.com/download, PC Firmware); give it every version you have and it picks the
+  one that matches the FM-1's bootloader. It reads and saves the whole flash before it writes anything. Mac or Linux;
+  the script's header has the details.
+- "Flash locked" on the page: Evenkeel couldn't confirm the FM-1's flash chip, so it stores nothing until it can.
+  Install again, or go back to stock with the rescue script.
+
 Status: 0.7.1 (rebuild after the 3 Dec workspace loss, from 0.6.2 and what the lost build's pages gave back). Before that 0.6.2, steps 0 to 5 of the work order and the first half of step 6 (the SY77's effects; its own memory
 layout; multi mode; Versilian's CC0 recordings at 512 KB). Next: step 7, the editor on the device and the browser
 librarian.

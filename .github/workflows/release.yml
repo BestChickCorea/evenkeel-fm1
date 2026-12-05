@@ -1,0 +1,41 @@
+# Publishes a GitHub Release when a version tag (v0.9.12, ...) is pushed: the files in dist/<tag>/ are attached.
+# The firmware needs JieLi's toolchain, so it's built and tested off GitHub and the release files are committed.
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (dist/<tag>/ must exist)'
+        required: true
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -e
+          dir="dist/$TAG"
+          test -d "$dir" || { echo "no $dir"; exit 1; }
+          (cd "$dir" && sha256sum -c --ignore-missing SHA256SUMS)
+          cat > notes.md <<EOF
+          **Unofficial firmware for the M-VAVE FM-1, at your own risk.** Not made, supported or endorsed by M-VAVE or Yamaha.
+
+          Download \`Evenkeel-FM1-${TAG#v}.zip\`, unzip it, and open \`Evenkeel FM1.html\` in Chrome or Edge
+          (Web MIDI). Connect, Install, then Send the sounds. \`Evenkeel FM1 Emulator.html\` tries it in the browser first.
+          Going back to stock, backups and the rescue script: see [Installing](https://github.com/${{ github.repository }}#installing).
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$dir"/* --clobber
+          else
+            gh release create "$TAG" "$dir"/* --title "Evenkeel FM1 ${TAG#v}" --notes-file notes.md
+          fi
