@@ -13,7 +13,10 @@ only to say which voice files it reads.
 Unofficial firmware, at your own risk: not made, supported or endorsed by M-VAVE or Yamaha. Each release passes its
 tests in the emulator and against a simulated FM-1 before it goes out, and it has run on a real FM-1, but not on many.
 
-The easiest way: open the installer page at https://bestchickcorea.github.io/evenkeel-fm1/ in Chrome or Edge (or
+New to it? The [quick start and guide](https://bestchickcorea.github.io/evenkeel-fm1/guide.html) (also )
+gets you playing in five minutes and explains every page.
+
+The easiest way to install: open the installer page at https://bestchickcorea.github.io/evenkeel-fm1/ in Chrome or Edge (or
 try the [emulator](https://bestchickcorea.github.io/evenkeel-fm1/emulator.html) first). Or download
 `Evenkeel-FM1-<version>.zip` from [Releases](../../releases) and unzip it: the same pages work offline. You need:
 - an M-VAVE FM-1;
