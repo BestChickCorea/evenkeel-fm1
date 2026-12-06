@@ -1,0 +1,19 @@
+Evenkeel FM1 – additional permission (LicenseRef-Evenkeel-FM1-JieLi-SDK-exception)
+
+Files marked "AGPL-3.0-or-later WITH LicenseRef-Evenkeel-FM1-JieLi-SDK-exception" are licensed under the
+GNU Affero General Public License, version 3 or (at your option) any later version (LICENSE), with the following
+additional permission under section 7 of that licence.
+
+An FM-1 firmware package (.fwsc) built from this source also carries files that are not part of this source and are
+not under the AGPL: the boot files of JieLi Technology's AC79 AIoT SDK that the chip's package format requires
+(uboot.boot, cfg_tool.bin, eq_cfg_hw.bin; Apache-2.0) and the compiler's runtime library (compiler-rt; Apache-2.0
+with LLVM exceptions). As a special exception, the copyright holders of Evenkeel FM1 give you permission to convey
+such a package, and object code built from this source combined with those files, without those files becoming
+subject to the AGPL. Those files remain under their own licences, and you must follow them. This permission does not
+change the AGPL's terms for Evenkeel FM1's own code: its complete corresponding source must still be offered as the
+AGPL requires.
+
+If you modify Evenkeel FM1, you may extend this exception to your version, but you are not obliged to do so. If you do
+not wish to do so, delete this exception statement from your version.
+
+The board support code under firmware/bsp/ is MPL-2.0 (firmware/bsp/LICENSE, firmware/bsp/LICENSING.md).

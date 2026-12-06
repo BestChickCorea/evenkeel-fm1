@@ -1,0 +1,11 @@
+{
+  "what": "A six-operator FM and sample synth for the FM-1: FM and sample voices, multis and effects, model synths (analog, morph, drums and more), an arpeggiator and a 64-step sequencer, all edited on the FM-1's own keys and screen.",
+  "author": "Evenkeel",
+  "kinds": [
+    "synth"
+  ],
+  "play": "https://bestchickcorea.github.io/evenkeel-fm1/emulator.html",
+  "image": "docs/card.png",
+  "color": "#F86848",
+  "sounds": "licensed: Versilian Studios VSCO 2 CE and Community Sample Library (CC0), FreePats and Karoryfer CC0 sets, AKWF single cycles (CC0), University of Iowa EMS instrument samples (free for any use)"
+}

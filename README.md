@@ -13,7 +13,9 @@ only to say which voice files it reads.
 Unofficial firmware, at your own risk: not made, supported or endorsed by M-VAVE or Yamaha. Each release passes its
 tests in the emulator and against a simulated FM-1 before it goes out, and it has run on a real FM-1, but not on many.
 
-Download `Evenkeel-FM1-<version>.zip` from [Releases](../../releases) and unzip it. You need:
+The easiest way: open the installer page at https://bestchickcorea.github.io/evenkeel-fm1/ in Chrome or Edge (or
+try the [emulator](https://bestchickcorea.github.io/evenkeel-fm1/emulator.html) first). Or download
+`Evenkeel-FM1-<version>.zip` from [Releases](../../releases) and unzip it: the same pages work offline. You need:
 - an M-VAVE FM-1;
 - Chrome or Edge on a computer (Web MIDI; Safari and Firefox won't do);
 - a USB cable that carries data, plugged straight into the computer, and nothing else using the FM-1 (close the DAW).
@@ -29,6 +31,9 @@ Try it first if you like: `Evenkeel FM1 Emulator.html` runs the same firmware in
    writes it (about a minute). Don't unplug it.
 4. **Send the sounds**: half of the sample waves don't fit the package and go over next (about half a minute).
 5. Updating later: the same steps with the newer page. Voices, multis, settings and patterns stay on the FM-1.
+
+Evenkeel FM1 plays its own voices and sounds: it doesn't read other FM-1 firmwares' projects, patterns or samples.
+Its own **Back up** files open in the emulator and restore on any FM-1 running Evenkeel FM1.
 
 `SHA256SUMS` lists the files' checksums; `evenkeel-fm1-<version>.fwsc` and `sound-tail.bin` are the same package and
 sounds the page holds, for other tools.
@@ -815,8 +820,9 @@ difference 2.05 dB (Melodium), the other 35 within 1 dB. The rest still match as
 - Memory: the engine's state is 52 KB for all 32 element voices.
 
 ## Licence and what ships
-- Code: Evenkeel's own code is yours. Anything taken from M-VAVE's open firmware is GPL-3.0, which makes the whole
-  firmware GPL-3.0 with its source published; decide before a build is shared.
+- Code: Evenkeel FM1's own code is AGPL-3.0-or-later (LICENSE) with an additional permission for the JieLi SDK boot
+  files and compiler runtime that the firmware package carries (LICENSES/Evenkeel-FM1-JieLi-SDK-exception.txt). The
+  board support code under firmware/bsp/ is felucca-bsp's, MPL-2.0 (firmware/bsp/LICENSING.md).
 - Sounds: the wave ROM that ships is the recovered lost build's (recovered/fm1.ekpr). Its own credits (the footer of
   recovered/app.html): Versilian Studios' Versilian Community Sample Library and VSCO 2 Community Edition (CC0,
   confirmed in their LICENSE files), "the University of Iowa Electronic Music Studios' instrument samples (free for
