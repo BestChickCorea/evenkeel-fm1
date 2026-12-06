@@ -60,6 +60,12 @@ Status: 0.7.1 (rebuild after the 3 Dec workspace loss, from 0.6.2 and what the l
 layout; multi mode; Versilian's CC0 recordings at 512 KB). Next: step 7, the editor on the device and the browser
 librarian.
 
+## Support
+
+Evenkeel FM1 is free and stays free: a spare-time project, made and tested by one person. If it gave your FM-1 a
+second life or saved you an evening, you can buy me a coffee: [buymeacoffee.com/bestchickcorea](https://buymeacoffee.com/bestchickcorea).
+It's never needed: bug reports, voices you made and word of mouth help just as much.
+
 ## What's here
 - `engine/`: the engine (`evkp.h`, `evkp.c`), the SY77's effects (`evkp_fx.*`) and the operator waves
   (`evkp_waves.inc`). C11, single-precision float (the FM-1's chip has an FPU), no library calls, no allocation.
