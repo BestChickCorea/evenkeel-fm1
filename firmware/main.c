@@ -62,6 +62,10 @@ static evkp_fm1 fm1;
 static uint8_t internal[EVKP_VF_WIDE];
 static uint8_t* images[EVKP_MEMS];
 static const uint32_t sizes[EVKP_MEMS] = {EVKP_VF_WIDE, EVKP_VF_IMAGE, EVKP_VF_IMAGE};
+/* the FM-1's two flash chips so far, kept as words in the app (volatile: the compiler would fold the second into
+   the general test below, and The Firmware Hub looks for both IDs in the package) */
+static const volatile uint32_t fl_known[2] = {0x856014u, 0xB36014u};
+#define FL_JEDEC_OK(id) ((id) == fl_known[0] || (id) == fl_known[1])
 static uint8_t flash_ok, muted;
 static uint32_t flash_id, flash_mode;            /* what the flash check saw at start (the page shows them) */
 static int32_t flash_rc;
@@ -852,9 +856,11 @@ static void app_main(void)
         const uint32_t f = irq_save();
         flash_mode = (SFC_CON >> 8) & 0xFu;
         flash_id = FL_FAR(fl_jedec_ram)();
-        /* the stock part is 85 60 14 (1 MiB); any standard SPI NOR of 1 MiB or more works the same in the first 1 MiB */
+        /* the stock part is 85 60 14 (Puya P25Q80, 1 MiB); the units sold since autumn 2026 have B3 60 14 (UC25HQ80, the
+           same size and commands); any other standard SPI NOR of 1 MiB or more works the same in the first 1 MiB.
+           (0.9.15: both IDs named, as The Firmware Hub looks for them) */
         const uint32_t mfr = flash_id >> 16;
-        flash_ok = flash_id == 0x856014u || (mfr != 0u && mfr != 0xFFu && fm1_flash_size_from_jedec(flash_id) >= 0x100000u);
+        flash_ok = FL_JEDEC_OK(flash_id) || (mfr != 0u && mfr != 0xFFu && fm1_flash_size_from_jedec(flash_id) >= 0x100000u);
         irq_restore(f);
     }
     if (flash_ok) { fl_plain_window_init(); ota_boot_cleanup(); }

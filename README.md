@@ -144,6 +144,13 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
 
+## 0.9.15: both flash chips named (10 Dec 2026)
+- Evenkeel FM1 has always run on both FM-1 flash chips: the first units' Puya P25Q80 (85 60 14) and the UC25HQ80
+  (B3 60 14) of the units sold since autumn 2026, and any other standard 1 MiB SPI NOR. But only the first ID was
+  written in the app (the others passed the general test), so The Firmware Hub, which looks for both IDs in the
+  package, listed it for the first FM-1s only. Both are now named in the app (`fl_known`, kept as words). Nothing
+  else changed.
+
 ## 0.9.14: no skips under a held note (10 Dec 2026)
 - A held note (HOLD) skipped now and then, like a CD. Two causes, both fixed:
   - The settings were written to the flash 3 s after a change once no key was down, and the audio stops while the
