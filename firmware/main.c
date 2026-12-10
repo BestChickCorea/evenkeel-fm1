@@ -930,7 +930,7 @@ static void app_main(void)
         if (now - last_pot >= 40u) {
             last_pot = now;
             const int v = (int)(fm1_adc_read(FM1_ADC_MASTER) * 127 / 1023);
-            if (pot < 0 || v > pot + 1 || v < pot - 1) { pot = v; evkp_ui_master(&fm1.ui, v); }
+            if (pot < 0 || v > pot + 2 || v < pot - 2) { pot = v;   /* (0.9.14: 2 either way, the knob's wobble ignored) */ evkp_ui_master(&fm1.ui, v); }
         }
         /* MIDI in (USB; the ring usb.c fills) */
         while (mi_r != mi_w) {
@@ -962,14 +962,17 @@ static void app_main(void)
             if (was_two > 0 && !two_cores) evkp_ui_message(&fm1.ui, "Second core given up", "one core from now on", 4000);
             was_two = two_cores;
             const int lim = fm1.synth.limitFm;
-            if (fm1.fxBypass && audio_light > 1000u && now - fx_off_at > 3000u && now - last_up > 3000u) {
+            /* (0.9.14) the effects come back (emptied) and Auto goes back to Full only in silence: done under a held
+               chord, the reverb's tail vanished, and near the limit it went to Light and back again every few s */
+            const int silent = evkp_active_elements(&fm1.synth, 0, 0) == 0;
+            if (fm1.fxBypass && silent && audio_light > 1000u && now - fx_off_at > 3000u && now - last_up > 3000u) {
                 /* the effects back, emptied (what they held is old) */
                 last_up = now;
                 audio_lock(1); evkp_fx_reset(&fm1.fx); fm1.fxBypass = 0; audio_lock(0);
             } else if (!fm1.fxBypass && (lim < 16 || fm1.synth.limitWm < 16) && audio_light > 600u && now - last_up > 2000u) {
                 last_up = now;                      /* (a voice back every 2 quiet seconds) */
                 audio_lock(1); evkp_set_limits(&fm1.synth, lim + 1, fm1.synth.limitWm + 1); audio_lock(0);
-            } else if (fm1.fxAutoLight && !fm1.fxBypass && lim >= 16 && fm1.synth.limitWm >= 16 && audio_light > 1500u &&
+            } else if (fm1.fxAutoLight && silent && !fm1.fxBypass && lim >= 16 && fm1.synth.limitWm >= 16 && audio_light > 1500u &&
                        now - fx_light_at > 6000u && now - last_up > 3000u) {
                 /* (0.9.7) Auto: Full again last, once every voice is back and the load has stayed low a while (about
                    4 s under 60 %: Full adds about half as much again of the effects' time) */
@@ -992,7 +995,10 @@ static void app_main(void)
             if (s & (16 | 32)) dirty = 1;
             last_change = now;
         }
-        if (dirty && now - last_change > 3000u && !fm1.seq.playing && !notes) { save_state(); dirty = 0; }
+        /* (0.9.14) only in silence: writing the flash stops the audio for a moment (it plays from the flash), which a
+           held note (HOLD) heard as a skip whenever a setting had changed, the MASTER knob's wobble included */
+        if (dirty && now - last_change > 3000u && !notes && fm1.arp.numHeld == 0 &&
+            evkp_active_elements(&fm1.synth, 0, 0) == 0) { save_state(); dirty = 0; }
     }
 }
 

@@ -144,6 +144,19 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
 
+## 0.9.14: no skips under a held note (10 Dec 2026)
+- A held note (HOLD) skipped now and then, like a CD. Two causes, both fixed:
+  - The settings were written to the flash 3 s after a change once no key was down, and the audio stops while the
+    flash is written (it plays from the flash): with HOLD that was mid-note. The MASTER knob's wobble (a step or two
+    on its own) counted as a change. Now the settings are kept only in silence (no key down, nothing held, no element
+    sounding), and the knob has to move by 3 before it counts.
+  - Effects quality Auto went to Light under load and back to Full a few seconds later, emptying the effects each
+    time; near the limit, under a held chord, that repeated. Now Full (and the effects after Effects off: too busy)
+    come back only in silence, and the change of quality empties only the effects, no longer the dry signal's short
+    alignment buffers (which dropped the whole sound for up to a few dozen samples).
+- Checked: the 576 voice renders bit for bit as before (gold), HOLD's 16 cases, quality switches under held chords
+  (the dry sound carries on), the install, sounds, backup and restore against the simulated FM-1.
+
 ## 0.9.13: FLT, MIX and HOLD in place of the arpeggiator and sequencer; no load test at start (10 Dec 2026)
 - Evenkeel FM1 is for sound design: the arpeggiator's modes and the step sequencer are off the panel. Their timing
   split the audio blocks (each piece a render of its own, the setup again each time), which on a busy FM-1 made them

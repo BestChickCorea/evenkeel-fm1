@@ -944,7 +944,9 @@ void evkp_fx_quality(evkp_fx* fx, int q)
     if (q == fx->quality) return;
     fx->quality = (uint8_t)q;
     for (int u = 0; u < 2; ++u) fx->mod[u].lite = fx->rev[u].lite = (int8_t)(q == EVKP_FX_LIGHT);
-    evkp_fx_reset(fx);
+    /* (0.9.14) only the units start empty (their layout differs at Light); the dry signal's alignment buffers keep
+       what they hold (the latency is the same at both qualities), so the sound itself doesn't drop out for a moment */
+    for (int u = 0; u < 2; ++u) { unitClear(&fx->mod[u]); unitClear(&fx->rev[u]); }
 }
 
 void evkp_fx_reset(evkp_fx* fx)

@@ -78,7 +78,8 @@ EVENKEEL = {"256d6d300e4b938b6c7c10e44900d513b79932b55fbf62b4c0fe81e23be778b5": 
             "05c4a5914544e33e1151ca2b4682943f88393b69bf353b1137ce5469129fb513": "Evenkeel FM1 0.9.10",
             "91259330f02c46ee6c3e1e10d584e7994657da35f4a3d7546bd3cb26f8f8e186": "Evenkeel FM1 0.9.11",
             "de6c2352007b04513e66252dfacde34e14a5766fdaaa66a59b02496e6db0d7eb": "Evenkeel FM1 0.9.12",
-            "f32b011bef508da5a5d012bef7343d9d41b8dac7cd17c59013ee2ff4369f5b53": "Evenkeel FM1 0.9.13"}
+            "f32b011bef508da5a5d012bef7343d9d41b8dac7cd17c59013ee2ff4369f5b53": "Evenkeel FM1 0.9.13",
+            "60a976143bd0c1f14e9613dcec17b7d9f584572246332b57f6397d5fe3b965ba": "Evenkeel FM1 0.9.14"}
 EVENKEEL_AREAS = {"ec8c930ccce1bd6f0178ed9a3b962e17d4ee552d4f54a00b99fa9fb5b50dda75": "Evenkeel FM1 0.7.4"}
 # flash heads (sha256 of [0, 0x4000)) seen running Evenkeel FM1: m-bootloader's, on a B36014 unit (3 Dec 2026; first taken for
 # the unit's own)
