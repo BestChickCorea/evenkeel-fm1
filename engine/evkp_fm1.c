@@ -107,7 +107,8 @@ static void hostSettings(void* user, const evkp_ui_settings* s)
     if (s->fxQuality != 3) f->fxAutoLight = 0;
     evkp_fx_quality(&f->fx, evkp_fm1_fx_quality_now(f));
     evkp_fm1_fx_refresh(f);                 /* (the global rack switched on or off, or edited) */
-    evkp_arp_set(&f->arp, &f->synth, s->arpMode, s->arpRate, s->arpOct ? s->arpOct : 1, (float)(s->arpBpm ? s->arpBpm : 120), 0.5f, s->arpLatch);
+    /* (0.9.13: no arpeggio modes, only HOLD, the latch with the mode off; the sequencer gone from the panel) */
+    evkp_arp_set(&f->arp, &f->synth, EVKP_ARP_OFF, s->arpRate, s->arpOct ? s->arpOct : 1, (float)(s->arpBpm ? s->arpBpm : 120), 0.5f, s->arpLatch);
     lock(f, 0);
 }
 static void hostStored(void* user, int what) { (void)user; (void)what; }
@@ -127,7 +128,7 @@ void evkp_fm1_init(evkp_fm1* f, float sr, const uint8_t* rom, uint32_t romBytes,
     zerob(&h, sizeof h);
     for (int m = 0; m < EVKP_MEMS; ++m) { h.images[m] = images[m]; h.sizes[m] = sizes[m]; }
     h.rom = rom; h.romBytes = romBytes;
-    h.user = f; h.voice = hostVoice; h.multi = hostMulti; h.seq = &f->seq; h.note = hostNote; h.settings = hostSettings; h.stored = hostStored;
+    h.user = f; h.voice = hostVoice; h.multi = hostMulti; h.seq = 0; h.note = hostNote; h.settings = hostSettings; h.stored = hostStored;
     evkp_ui_init(&f->ui, &h, fb, 0);
     f->settings = f->ui.set;
 }
@@ -140,6 +141,7 @@ void evkp_fm1_settings(evkp_fm1* f, const evkp_ui_settings* given)
     f->ui.set = *s; f->ui.octave = (int8_t)s->octave;
     f->ui.mmem = (int8_t)(s->multiMem / 16 % EVKP_MEMS); f->ui.mk = (int8_t)(s->multiMem % 16);
     if (f->ui.set.seqGate < 5) f->ui.set.seqGate = 50;
+    f->ui.set.arpMode = 0; f->ui.set.arpLatch = 0; m.arpMode = 0; m.arpLatch = 0;    /* (HOLD starts off at power-on) */
     hostSettings(f, s); f->ui.dirty = 1;
 }
 void evkp_fm1_start(evkp_fm1* f, int state)
@@ -171,7 +173,7 @@ void evkp_fm1_midi(evkp_fm1* f, int st, int d1, int d2)
 void evkp_fm1_render_voices(evkp_fm1* f, float* const g[4], int n)
 {
     if (n > EVKP_FM1_BLOCK) n = EVKP_FM1_BLOCK;
-    evkp_seq_render_groups(&f->seq, &f->arp, &f->synth, g, n);
+    evkp_arp_render_groups(&f->arp, &f->synth, g, n);     /* (the mode off: the whole block in one render) */
 }
 /* The output's dynamics (0.9.1), after the master gain, in runs of 16: the run's peak first, so the gain is down
  * before the peak passes (16 samples of look at no delay). Glue: 3:1 above 0.35 (9 dB under full scale) with 3 dB

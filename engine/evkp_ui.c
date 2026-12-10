@@ -18,7 +18,7 @@ enum {
 static const uint32_t kKnob[4] = {0xf86848, 0xf8c038, 0x38d098, 0x48a8f8};
 static const uint32_t kModeColour[EVKP_BTNS] = {0xf86cb8, 0x80dc68, 0xf88c58, 0x58c8f8, 0xb084f8, 0xc8c8c8, 0xf0f0f0, 0xf85858,
                                                0xf8c840, 0x40dc78, 0xf0f0f0, 0xf0f0f0, 0xf0f0f0, 0xf0f0f0};
-static const char* const kModeName[EVKP_BTNS] = {"FX", "SCL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ", "", "", "", ""};
+static const char* const kModeName[EVKP_BTNS] = {"FX", "SCL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "FLT", "MIX", "", "", "", ""};
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static int sm(int v, int bits) { const int mag = v & ((1 << bits) - 1); return ((v >> bits) & 1) ? -mag : mag; }
@@ -94,11 +94,6 @@ static const char* const kRevTypes[41] = {"0 Through", "1 Rev.Hall", "2 Rev.Room
 static const char* const kVelCurve[6] = {"0 Normal", "1 Soft", "2 Softer", "3 Easy", "4 Wide", "5 Hard"};
 static const char* const kNotesRx[2] = {"All", "Off"};
 static const char* const kProgChange[3] = {"Off", "Normal", "Direct"};
-static const char* const kArpMode[6] = {"Off", "Up", "Down", "Up-down", "As played", "Random"};
-static const char* const kArpRate[6] = {"1/4", "1/8", "1/8 T", "1/16", "1/16 T", "1/32"};
-static const char* const kClick[3] = {"Off", "Recording", "Always"};
-static const char* const kRecMode[2] = {"Overdub", "Replace"};
-static const char* const kJobs[4] = {"Clear pattern", "Copy to next", "Double length", "Transpose"};
 static const char* const kPlayMode[2] = {"Voice", "Multi"};
 static const char* const kFxQuality[4] = {"Full", "Light", "Off", "Auto"};   /* (Auto, 0.9.7: Full, Light while busy) */
 static const char* const kFxFrom[2] = {"Each voice", "Global"};
@@ -200,6 +195,20 @@ static const prm kSwitches[] = {P("Level", 0, E_RAW, F_NUM, 0, 127), P("Detune",
     P("Lowest velocity", 5, E_RAW, F_NUM, 1, 127), P("Highest velocity", 6, E_RAW, F_NUM, 1, 127),
     P("Dynamic pan", 7, E_RAW, F_PAN, 0, 95), PB("Micro tuning", 8, 0, 1, kOffOn, 2), PB("Output 1", 8, 1, 1, kOffOn, 2),
     PB("Output 2", 8, 2, 1, kOffOn, 2)};
+/* MIX (0.9.13): each element's level, detune, note shift and pan side by side (their switches, 66 + 9e) */
+#define MIX4(l, o, e, f, lo, hi) {P(l " 1", o, e, f, lo, hi), P(l " 2", o, e, f, lo, hi), P(l " 3", o, e, f, lo, hi), P(l " 4", o, e, f, lo, hi)}
+static const prm kMixLevel[4] = MIX4("Element", 0, E_RAW, F_NUM, 0, 127);
+static const prm kMixDetune[4] = MIX4("Element", 1, E_SM3, F_SGN, -7, 7);
+static const prm kMixShift[4] = MIX4("Element", 2, E_B64, F_SGN, -64, 63);
+static const prm kMixPan[4] = MIX4("Element", 7, E_RAW, F_PAN, 0, 95);
+/* ... and in multi mode the parts' volumes and pans (a part: 58 + 7p) */
+#define PART16(o, f, lo, hi) {P("Part 1", o, E_RAW, f, lo, hi), P("Part 2", o, E_RAW, f, lo, hi), P("Part 3", o, E_RAW, f, lo, hi), \
+    P("Part 4", o, E_RAW, f, lo, hi), P("Part 5", o, E_RAW, f, lo, hi), P("Part 6", o, E_RAW, f, lo, hi), P("Part 7", o, E_RAW, f, lo, hi), \
+    P("Part 8", o, E_RAW, f, lo, hi), P("Part 9", o, E_RAW, f, lo, hi), P("Part 10", o, E_RAW, f, lo, hi), P("Part 11", o, E_RAW, f, lo, hi), \
+    P("Part 12", o, E_RAW, f, lo, hi), P("Part 13", o, E_RAW, f, lo, hi), P("Part 14", o, E_RAW, f, lo, hi), P("Part 15", o, E_RAW, f, lo, hi), \
+    P("Part 16", o, E_RAW, f, lo, hi)}
+static const prm kMixPartVol[16] = PART16(3, F_NUM, 0, 127);
+static const prm kMixPartPan[16] = PART16(6, F_MPAN, 0, 63);
 /* a sample element (from its start) */
 static const prm kWmSource[] = {PL("Source", 0, kWmSources, 5), P("Wave", 1, E_RAW, F_WAVE, 0, 111), PB("Frequency", 2, 0, 1, kFreq, 2),
     P("Fixed note", 3, E_RAW, F_NOTE, 0, 127), P("Fine", 4, E_B64, F_SGN, -64, 63)};
@@ -313,16 +322,7 @@ static const prm kGfxRev[] = {PL("Type", 26, kRevTypes, 41), P("Balance", 27, E_
     P("", 29, E_RAW, F_FXP, 0, 99), P("", 30, E_RAW, F_FXP, 0, 99)};
 static const prm kGfxRev2[] = {PL("Type", 32, kRevTypes, 41), P("Balance", 33, E_RAW, F_PCT, 0, 100),
     P("", 35, E_RAW, F_FXP, 0, 99), P("", 36, E_RAW, F_FXP, 0, 99)};
-static const prm kArp[] = {G("Mode", 12, F_LIST, 0, 5, kArpMode), G("Rate", 13, F_LIST, 0, 5, kArpRate), G("Octaves", 14, F_NUM, 1, 4, 0),
-    G("Latch", 15, F_LIST, 0, 1, kOffOn), G("Tempo", 16, F_BPM, 40, 240, 0)};
-/* SEQ: the pattern (its bytes), a step (its bytes), the settings */
-static const prm kPattern[] = {G("Pattern", 25, F_PLUS1, 0, 15, 0), {"Steps", S_PAT, E_RAW, F_NUM, 0, 0, 1, 0, 1, 64, 0},
-    {"Rate", S_PAT, E_RAW, F_LIST, 0, 0, 1, 1, 0, 5, kArpRate}, G("Tempo", 16, F_BPM, 40, 240, 0),
-    {"Swing", S_PAT, E_RAW, F_PCT, 0, 0, 1, 2, 50, 75, 0}, G("Gate", 20, F_PCT, 5, 100, 0), G("Click", 21, F_LIST, 0, 2, kClick),
-    G("Recording", 22, F_LIST, 0, 1, kRecMode)};
-static const prm kStepP[] = {{"Step", S_SPEC, E_RAW, F_NUM, 0, 0, 1, SP_STEP, 1, 64, 0}, {"Note", S_SPEC, E_RAW, F_NOTE, 0, 0, 1, SP_STEPNOTE, -2, 127, 0},
-    {"Velocity", S_STEP, E_RAW, F_NUM, 0, 0, 1, 4, 1, 127, 0}, {"Gate", S_STEP, E_RAW, F_PCT, 0, 0, 5, 5, 5, 100, 0}};
-static const prm kJobsP[] = {G("Job", 26, F_LIST, 0, 3, kJobs), {"Amount", S_SET, E_RAW, F_AMOUNT, 0, 0, 1, 27, -24, 24, 0}};
+/* (0.9.13: the ARP and SEQ pages gone; the settings' bytes for them stay, unused, so a 0.9.12 backup still restores) */
 /* multi mode: a part (58 + 7p of the multi's record) */
 static const prm kPart[] = {{"Part", S_SPEC, E_RAW, F_NUM, 0, 0, 1, SP_PART, 1, 16, 0}, {"Voice", S_SPEC, E_RAW, F_NUM, 0, 0, 1, SP_MVOICE, -1, 63, 0},
     P("Volume", 3, E_RAW, F_NUM, 0, 127), P("Pan", 6, E_RAW, F_MPAN, 0, 63), P("Tune", 4, E_B64, F_SGN, -64, 63),
@@ -423,6 +423,14 @@ static const char* const T_ALG = "1 Algorithm and inputs";
 static const char* const T_FMFILT = "8 Filters";
 static const char* const T_FILT = "Filters";
 static const char* const T_PITCH = "Pitch";
+static const char* const T_FLT1 = "Filter 1";
+static const char* const T_FLT2 = "Filter 2";
+static const char* const T_FLTC = "Resonance and sensitivity";
+static const char* const T_MIXLEVEL = "Level";
+static const char* const T_MIXDETUNE = "Detune";
+static const char* const T_MIXSHIFT = "Note shift";
+static const char* const T_MIXPAN = "Pan";
+static const char* const T_MIXVOL = "Volume";
 static int shownElement(const evkp_ui* ui) { const int n = elementCount(ui->rec); return n ? clampi(ui->el < 0 ? 0 : ui->el, 0, n - 1) : -1; }
 
 /* the model engine an element plays (a model wave, or none): its type, and where its settings are now */
@@ -445,10 +453,6 @@ static int modelType(const evkp_ui* ui, int e, const uint8_t** set)
     *set = entry + 7; return entry[6];
 }
 
-static const char* const T_PATTERN = "Pattern";
-static const char* const T_STEP = "Step";
-static const char* const T_JOBS = "Pattern jobs";
-enum { SEQ_STEP_PAGE = 2, SEQ_JOBS_PAGE = 3 };
 static void globalPages(void)
 {
     curWhere = W_GFX;
@@ -464,18 +468,19 @@ static void build(const evkp_ui* ui)
     const uint8_t* rec = ui->rec;
     const int mode = ui->mode;
     if (mode == EVKP_BTN_GLO) { section("Keys", kGloKeys, 4, 0, 0); section("MIDI", kGloMidi, 4, 0, 0); section("Program change", kGloProg, 4, 0, 0); section("Effects", kGloFx, 3, 0, 0); return; }
-    if (mode == EVKP_BTN_ARP) { section("Arpeggiator", kArp, N(kArp), 0, 0); return; }
-    if (mode == EVKP_BTN_SEQ) {
-        if (!ui->h.seq) return;
-        section(T_PATTERN, kPattern, N(kPattern), 0, 2); section(T_STEP, kStepP, N(kStepP), 0, 2); section(T_JOBS, kJobsP, N(kJobsP), 0, 2);
-        return;
-    }
     if (mode == EVKP_BTN_SAVE) { section("Store", kStore, ui->multi ? 3 : 4, 0, 0); return; }
     if (ui->multi) {
         /* multi mode: the parts, the multi's effects; a voice's own pages wait for voice mode */
         const int pb = 58 + 7 * clampi(ui->part, 0, 15);
         if (mode == EVKP_BTN_HOME) { curWhere = W_MULTI; section("", kMultiHome, 3, pb, 0); curWhere = W_VOICE; section("", kMultiHome + 3, 1, 0, 0); return; }
         if (mode == EVKP_BTN_EDIT) { curWhere = W_MULTI; section("Multi parts", kPart, N(kPart), pb, 0); return; }
+        if (mode == EVKP_BTN_MIX) {
+            curWhere = W_MULTI;
+            for (int p = 0; p < 16; ++p) section(T_MIXVOL, &kMixPartVol[p], 1, 58 + 7 * p, 0);
+            for (int p = 0; p < 16; ++p) section(T_MIXPAN, &kMixPartPan[p], 1, 58 + 7 * p, 0);
+            curWhere = W_VOICE;
+            return;
+        }
         if (mode == EVKP_BTN_FX) {
             if (ui->set.fxGlobal) { globalPages(); return; }
             section("Effects from", kGloFx + 1, 1, 0, 0);
@@ -545,7 +550,16 @@ static void build(const evkp_ui* ui)
         if (e >= 0) section(T_PITCH, kPitchEl, 2, 66 + 9 * e, 0);
         return;
     }
-    if (e < 0) return;                     /* a drum set: no envelopes or LFOs of its own */
+    if (mode == EVKP_BTN_MIX) {
+        if (isDrumSet(rec)) return;
+        const int n = elementCount(rec);
+        for (int k = 0; k < n; ++k) section(T_MIXLEVEL, &kMixLevel[k], 1, 66 + 9 * k, 0);
+        for (int k = 0; k < n; ++k) section(T_MIXDETUNE, &kMixDetune[k], 1, 66 + 9 * k, 0);
+        for (int k = 0; k < n; ++k) section(T_MIXSHIFT, &kMixShift[k], 1, 66 + 9 * k, 0);
+        for (int k = 0; k < n; ++k) section(T_MIXPAN, &kMixPan[k], 1, 66 + 9 * k, 0);
+        return;
+    }
+    if (e < 0) return;                     /* a drum set: no envelopes, LFOs or filters of its own */
     const int s = elementAt(rec, e);
     if (mode == EVKP_BTN_ENV) {
         if (isFm(rec, e)) { section("Envelope", kOpEg, N(kOpEg), opAt(rec, e, ui->op), 1); section("Pitch envelope", kFmPeg, N(kFmPeg), s + 234, 0); }
@@ -555,6 +569,12 @@ static void build(const evkp_ui* ui)
     if (mode == EVKP_BTN_LFO) {
         if (isFm(rec, e)) section("LFO", kFmLfo, N(kFmLfo), s + 233, 0);
         else section("LFO", kWmLfoB, N(kWmLfoB), s, 0);
+    }
+    if (mode == EVKP_BTN_FLT) {             /* (0.9.13) the element's two filters, then their resonance and sensitivity */
+        const int f0 = isFm(rec, e) ? s + 260 : s + 26;
+        section(T_FLT1, kFilter, N(kFilter), f0, 0);
+        section(T_FLT2, kFilter, N(kFilter), f0 + 25, 0);
+        section(T_FLTC, kFilterCommon, N(kFilterCommon), f0 + 50, 0);
     }
 }
 
@@ -1138,7 +1158,7 @@ static void grid(const evkp_ui* ui)
         } else rrect(x, y + 14, 11, 8, 2, C_CARD);
         if (k % 4 == 0) rect(x, y + 25, 11, 1, C_LINE);
         if (playing && k == q->pos) rect(x, y + 25, 11, 2, C_TEXT);
-        else if (!playing && k == ui->seqStep) rect(x, y + 25, 11, 2, seqEntry(ui) ? kKnob[0] : kModeColour[EVKP_BTN_SEQ]);
+        else if (!playing && k == ui->seqStep) rect(x, y + 25, 11, 2, seqEntry(ui) ? kKnob[0] : kModeColour[EVKP_BTN_MIX]);
     }
 }
 
@@ -1159,7 +1179,7 @@ static void header(const evkp_ui* ui)
     } else {
     o = put(o, ui->mem == EVKP_MEM_P1 ? "P1 " : ui->mem == EVKP_MEM_P2 ? "P2 " : "I ");
     o = putSlot(o, ui->k);
-    if ((m == EVKP_BTN_EDIT && ui->el >= 0) || m == EVKP_BTN_ENV || m == EVKP_BTN_LFO || m == EVKP_BTN_SCL) {
+    if ((m == EVKP_BTN_EDIT && ui->el >= 0) || m == EVKP_BTN_ENV || m == EVKP_BTN_LFO || m == EVKP_BTN_SCL || m == EVKP_BTN_FLT) {
         const int e = shownElement(ui);
         if (e >= 0 && !isDrumSet(ui->rec)) {
             o = put(o, "  E"); o = putd(o, e + 1);
@@ -1168,19 +1188,8 @@ static void header(const evkp_ui* ui)
     }
     if (ui->edited) o = put(o, " *");
     }
-    text(&font_head, 6 + cw + 9, 17, t, C_TEXT, m == EVKP_BTN_SEQ || m == EVKP_BTN_ARP ? 160 : 200);
-    if (m == EVKP_BTN_ARP || m == EVKP_BTN_SEQ) {
-        o = t;
-        uint32_t c = C_LABEL;
-        if (m == EVKP_BTN_ARP) { o = putd(o, ui->set.arpBpm); put(o, " bpm"); }
-        else if (ui->h.seq) {
-            const evkp_seq* q = ui->h.seq;
-            if (q->playing) { o = put(o, q->recording ? "REC " : "PLAY "); o = putd(o, q->pos + 1); c = q->recording ? kKnob[0] : kModeColour[EVKP_BTN_SEQ]; }
-            else if (q->recording) { o = put(o, "STEP "); o = putd(o, ui->seqStep + 1); c = kKnob[0]; }
-            else { o = putd(o, patLength(ui)); o = put(o, " steps"); }
-        }
-        textR(&font_label, 230, 17, t, c);
-    }
+    text(&font_head, 6 + cw + 9, 17, t, C_TEXT, ui->set.arpLatch ? 170 : 200);
+    if (ui->set.arpLatch) textR(&font_label, 230, 17, "HOLD", kKnob[1]);     /* (0.9.13) HOLD on */
     rect(0, 26, EVKP_UI_W, 1, C_LINE);
 }
 
@@ -1190,7 +1199,7 @@ static void footer(const evkp_ui* ui, int page)
     rect(0, 210, EVKP_UI_W, 1, C_LINE);
     rect(0, 211, EVKP_UI_W, 29, C_BG);
     const int n = ui->multi ? 0 : elementCount(ui->rec);
-    if ((m == EVKP_BTN_EDIT || m == EVKP_BTN_ENV || m == EVKP_BTN_LFO || m == EVKP_BTN_SCL) && n && !isDrumSet(ui->rec)) {
+    if ((m == EVKP_BTN_EDIT || m == EVKP_BTN_ENV || m == EVKP_BTN_LFO || m == EVKP_BTN_SCL || m == EVKP_BTN_FLT) && n && !isDrumSet(ui->rec)) {
         const int sel = m == EVKP_BTN_EDIT ? ui->el : shownElement(ui);
         for (int i = -1; i < n; ++i) {
             const int x = 8 + 19 * (i + 1);
@@ -1200,7 +1209,7 @@ static void footer(const evkp_ui* ui, int page)
             textC(&font_head, x + 8, 230, s, on ? C_BG : (i >= 0 && !isFm(ui->rec, i)) ? C_WM : C_DIMTEXT);
         }
         const int e = sel < 0 ? -1 : sel;
-        if (e >= 0 && isFm(ui->rec, e)) {
+        if (e >= 0 && isFm(ui->rec, e) && (m == EVKP_BTN_EDIT || m == EVKP_BTN_ENV)) {   /* (the operators: only where they matter) */
             for (int i = 0; i < 6; ++i) {
                 const int x = 71 + 16 * i, on = i == ui->op;
                 rrect(x, 218, 14, 14, 7, on ? 0xf88c58 : C_CARD);
@@ -1209,7 +1218,6 @@ static void footer(const evkp_ui* ui, int page)
             }
         }
     }
-    if (m == EVKP_BTN_SEQ) text(&font_label, 11, 229, pageOf(ui) == SEQ_JOBS_PAGE ? "OCT+ runs the job" : seqEntry(ui) ? "OCT- rest   OCT+ tie" : "PLAY / REC", seqEntry(ui) ? C_TEXT : C_LABEL, 160);
     if (ui->multi && (m == EVKP_BTN_EDIT || m == EVKP_BTN_FX || m == EVKP_BTN_HOME)) {
         char t[12], *o = put(t, "Part "); putd(o, ui->part + 1);
         text(&font_label, 11, 229, t, kModeColour[EVKP_BTN_EDIT], 120);
@@ -1450,28 +1458,6 @@ static void storeMulti(evkp_ui* ui)
 
 /* ---- the sequencer */
 static void stepAdvance(evkp_ui* ui) { ui->seqStep = (int8_t)(ui->seqStep + 1 >= patLength(ui) ? 0 : ui->seqStep + 1); ui->storedFlags |= 32; ui->dirty = 1; }
-static void runJob(evkp_ui* ui)
-{
-    evkp_pattern* P = curPattern(ui);
-    if (!P) return;
-    const int len = patLength(ui), job = clampi(ui->set.seqJob, 0, 3);
-    if (job == 0) {
-        for (int i = 0; i < EVKP_SEQ_STEPS; ++i) { evkp_step* st = &P->step[i]; for (int j = 0; j < EVKP_SEQ_NOTES; ++j) st->note[j] = EVKP_SEQ_NONE; st->flags = 0; st->vel = 100; st->gate = (uint8_t)clampi(ui->set.seqGate, 5, 100); }
-    } else if (job == 1) {
-        const int to = clampi(ui->set.seqPattern, 0, EVKP_SEQ_PATTERNS - 1) + 1;
-        if (to >= EVKP_SEQ_PATTERNS) { popup(ui, "Not copied", "this is the last pattern", 1000); return; }
-        copy(&ui->h.seq->song->pat[to], P, sizeof *P);
-    } else if (job == 2) {
-        if (len * 2 > EVKP_SEQ_STEPS) { popup(ui, "Not doubled", "64 steps at most", 1000); return; }
-        copy(&P->step[len], &P->step[0], sizeof(evkp_step) * (unsigned)len);
-        P->length = (uint8_t)(len * 2);
-    } else {
-        for (int i = 0; i < len; ++i) for (int j = 0; j < EVKP_SEQ_NOTES; ++j)
-            if (P->step[i].note[j] != EVKP_SEQ_NONE) P->step[i].note[j] = (uint8_t)clampi(P->step[i].note[j] + ui->set.seqAmount, 0, 127);
-    }
-    ui->storedFlags |= 32;
-    popup(ui, kJobs[job], "done", 800);
-}
 
 /* a new voice mode: elements of a kind it keeps stay; new ones come from the factory's first voice (P1 A01) */
 static void applyMode(evkp_ui* ui, int mode)
@@ -1660,7 +1646,6 @@ void evkp_ui_button(evkp_ui* ui, int b, int down)
         ui->octHeld |= (int8_t)bit;
         if (ui->mode == EVKP_BTN_SAVE) { if (b == EVKP_BTN_OCTUP) { if (ui->multi) storeMulti(ui); else store(ui); } else openMode(ui, EVKP_BTN_HOME); return; }
         if (ui->mode == EVKP_BTN_EDIT && ui->pendingMode >= 0) { if (b == EVKP_BTN_OCTUP) applyMode(ui, ui->pendingMode); else ui->pendingMode = -1; return; }
-        if (ui->mode == EVKP_BTN_SEQ && pageOf(ui) == SEQ_JOBS_PAGE && b == EVKP_BTN_OCTUP) { runJob(ui); return; }
         if (seqEntry(ui)) {
             /* step entry: OCT- a rest, OCT+ a tie */
             evkp_step* st = curStep(ui);
@@ -1676,22 +1661,14 @@ void evkp_ui_button(evkp_ui* ui, int b, int down)
         return;
     }
     if (!down) return;
-    if (b == EVKP_BTN_PLAY || b == EVKP_BTN_REC) {
-        evkp_seq* q = ui->h.seq;
-        if (!q) return;
-        seqSync(ui);
-        if (b == EVKP_BTN_PLAY) q->request = q->playing ? 2 : 1;
-        else {
-            q->recording = (int8_t)!q->recording;
-            ui->stepKeys = 0;
-            if (q->recording && !q->playing) {
-                /* step entry: from the step shown */
-                if (ui->mode != EVKP_BTN_SEQ) openMode(ui, EVKP_BTN_SEQ);
-                ui->page[EVKP_BTN_SEQ] = SEQ_STEP_PAGE;
-            }
-        }
+    if (b == EVKP_BTN_PLAY) {
+        /* (0.9.13) HOLD: notes sound on after the keys are let go, until a new chord (the sequencer's PLAY before) */
+        ui->set.arpLatch = (uint8_t)!ui->set.arpLatch;
+        if (ui->h.settings) ui->h.settings(ui->h.user, &ui->set);
+        popup(ui, "Hold", ui->set.arpLatch ? "on: notes sound on" : "off", 700);
         return;
     }
+    if (b == EVKP_BTN_REC) return;          /* (free since the sequencer went) */
     openMode(ui, b);
 }
 void evkp_ui_encoder(evkp_ui* ui, int e, int steps)
@@ -1706,7 +1683,6 @@ void evkp_ui_encoder(evkp_ui* ui, int e, int steps)
     build(ui);
     if (e == EVKP_ENC_SELECT) { ui->page[(int)ui->mode] = (int8_t)clampi(pageOf(ui) + steps, 0, nPages ? nPages - 1 : 0); return; }
     if (e == EVKP_ENC_ALGORITHM && ui->multi) { ui->part = (int8_t)clampi(ui->part + steps, 0, 15); partChanged(ui); return; }
-    if (e == EVKP_ENC_ALGORITHM && ui->mode == EVKP_BTN_SEQ) { ui->seqStep = (int8_t)clampi(ui->seqStep + steps, 0, patLength(ui) - 1); return; }
     if (e == EVKP_ENC_ALGORITHM) {
         const uint8_t* r = ui->rec;
         if (!validMode(r[0])) return;
@@ -1743,7 +1719,7 @@ void evkp_ui_key(evkp_ui* ui, int key, int vel)
         else if (w >= 1 && w <= n) { ui->el = (int8_t)(w - 1); }
         else if (w >= 5 && w <= 10 && isFm(ui->rec, shownElement(ui))) { if (ui->el < 0) ui->el = (int8_t)shownElement(ui); ui->op = (int8_t)(w - 5); }
         else return;
-        if (ui->mode != EVKP_BTN_EDIT && ui->mode != EVKP_BTN_ENV && ui->mode != EVKP_BTN_LFO && ui->mode != EVKP_BTN_SCL) ui->mode = EVKP_BTN_EDIT;
+        if (ui->mode != EVKP_BTN_EDIT && ui->mode != EVKP_BTN_ENV && ui->mode != EVKP_BTN_LFO && ui->mode != EVKP_BTN_SCL && ui->mode != EVKP_BTN_FLT) ui->mode = EVKP_BTN_EDIT;
         build(ui);
         if (ui->page[(int)ui->mode] >= nPages) ui->page[(int)ui->mode] = 0;
         return;
@@ -1810,9 +1786,7 @@ static void leds(evkp_ui* ui)
         if (seqEntry(ui)) { l[EVKP_BTN_OCTDOWN] = EVKP_LED_DIM; l[EVKP_BTN_OCTUP] = EVKP_LED_DIM; }
     }
     if (ui->medited && ui->multi && m != EVKP_BTN_SAVE) l[EVKP_BTN_SAVE] = EVKP_LED_BLINK;
-    /* the tempo light: the first quarter of each beat */
-    const uint32_t beat = 60000u / (ui->set.arpBpm ? ui->set.arpBpm : 120);
-    if ((ui->set.arpMode || (ui->h.seq && ui->h.seq->playing)) && ui->ms % beat < beat / 4) l[41] = EVKP_LED_ON;
+    if (ui->set.arpLatch) { l[EVKP_BTN_PLAY] = EVKP_LED_ON; l[41] = EVKP_LED_ON; }   /* (0.9.13) HOLD on: PLAY and the transport light */
 }
 void evkp_ui_tick(evkp_ui* ui, uint32_t ms)
 {
@@ -1829,8 +1803,8 @@ void evkp_ui_tick(evkp_ui* ui, uint32_t ms)
         /* the playhead, and live recording */
         evkp_seq* q = ui->h.seq;
         const int pos = q->playing ? q->pos : -1;
-        if (pos != ui->lastPos) { ui->lastPos = (int8_t)pos; if (ui->mode == EVKP_BTN_SEQ) ui->dirty = 1; }
-        if (q->changed) { q->changed = 0; ui->storedFlags |= 32; if (ui->mode == EVKP_BTN_SEQ) ui->dirty = 1; }
+        if (pos != ui->lastPos) { ui->lastPos = (int8_t)pos; if (ui->mode == EVKP_BTN_MIX) ui->dirty = 1; }
+        if (q->changed) { q->changed = 0; ui->storedFlags |= 32; if (ui->mode == EVKP_BTN_MIX) ui->dirty = 1; }
     }
     leds(ui);
 }

@@ -96,11 +96,14 @@ def rom_split(rom, budget):
     return split
 
 
-def sound_blob(rom, p1, p2, room):
-    """header (40 B), Preset 1, Preset 2, the ROM's first part (to the split); the tail after it"""
+def sound_blob(rom, p1, p2, room, keep=0):
+    """header (40 B), Preset 1, Preset 2, the ROM's first part (to the split); the tail after it. keep: split there
+    (if it fits), so the tail stays the one an earlier build's FM-1 already has (no new Send the sounds)"""
     hdr_len = 40
     budget = room - hdr_len - 2 * IMAGE
-    split = rom_split(rom, budget)
+    split = rom_split(rom, min(budget, keep) if keep else budget)
+    if keep and split != keep:
+        raise SystemExit(f"build: can't split the ROM at {keep} (it would be {split})")
     head, tail = rom[:split], rom[split:]
     p1o, p2o, romo = hdr_len, hdr_len + IMAGE, hdr_len + 2 * IMAGE
     hdr = struct.pack("<4s9I", b"EKSD", 1, p1o, p2o, romo, len(head), split, len(tail),
@@ -257,6 +260,8 @@ def main():
     ap.add_argument("rom", type=Path); ap.add_argument("p1", type=Path); ap.add_argument("p2", type=Path)
     ap.add_argument("--out", type=Path, default=HERE / "build")
     ap.add_argument("--id", default="FM-1_7073")
+    ap.add_argument("--keep-split", type=int, default=0, help="split the ROM at this offset (an earlier build's, "
+                    "as it printed it: its sound-tail.bin then stays the same)")
     a = ap.parse_args()
     out = a.out; out.mkdir(parents=True, exist_ok=True)
     if not (TC / "pi32v2" / "bin" / "clang").exists():
@@ -268,7 +273,7 @@ def main():
     _, s, sec = build_app(out, sound_blob(rom, p1, p2, 1 << 20)[0][:40], a.id)
     start = sec[".evk_sound"][1]
     room = APP_BASE + APP_SLOT - start
-    blob, tail, split = sound_blob(rom, p1, p2, room)
+    blob, tail, split = sound_blob(rom, p1, p2, room, a.keep_split)
     if TAIL_AT + len(tail) > TAIL_END:
         raise SystemExit(f"build: the tail ({len(tail)} B) doesn't fit its flash")
     img, s2, sec2 = build_app(out, blob, a.id)

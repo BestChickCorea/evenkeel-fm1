@@ -568,7 +568,6 @@ static uint32_t chip_tick(void) { return fm1_ticks(); }
 static void rep_diagnose(void);
 static void rep_check_start(void)
 {
-    rep_diagnose();
     uint32_t cC = 0, cR = 0;
     const uint32_t f = irq_save();
     const int ok = evkp_rep_check((void*)grp, chip_tick, &cC, &cR);
@@ -824,6 +823,13 @@ static void load_test(void)
     chip_test();
     fm_report_at = 20500u;                      /* then the effects' times (the main loop shows them) */
 }
+/* (0.9.13) the start without the load test: only the engine's rep loops checked against its C (a few ms, silent), and
+   the FM loop every FM-1 so far measured fastest (0.9.4-0.9.12's load test: the whole-number loop, 2) */
+static void quick_start(void)
+{
+    rep_check_start();
+    fm1.synth.fmBlock = 2;
+}
 static void fm_report(void)
 {
     static char t[40]; char* o = t;
@@ -870,7 +876,7 @@ static void app_main(void)
     fm1_cpu1_bar_build(0x00080000u);                /* a new build may try two cores again after a bar */
     two_cores = fm1_cpu1_start() == 0;
     if (!tail_ok) evkp_ui_message(&fm1.ui, "Sounds not all here", "open the Evenkeel page", 6000);
-    else load_test();
+    quick_start();
 
     fm1_input_init();
     fm1_adc_init();

@@ -1,7 +1,9 @@
 /* Evenkeel FM1 - the arpeggiator. Not on the SY77: an addition, set per performance rather than stored in a voice.
  * It sits in front of the synth: notes go to evkp_arp_note_on/off instead of evkp_note_on/off, and rendering goes
  * through evkp_arp_render, which plays each step on its sample (it splits the block where a step falls).
- * With the mode off it passes notes straight through. Plain C, no allocation: it fits the device as is. */
+ * With the mode off it passes notes straight through, or with latch on holds them (0.9.13: HOLD, the arpeggiator's
+ * modes no longer offered on the FM-1): the notes sound on after the keys are let go, until a new chord replaces them
+ * or hold is switched off. Plain C, no allocation: it fits the device as is. */
 #ifndef EVKP_ARP_H
 #define EVKP_ARP_H
 #include "evkp.h"
@@ -23,6 +25,8 @@ typedef struct evkp_arp {
     float sr;
     uint8_t held[EVKP_ARP_HELD], heldVel[EVKP_ARP_HELD];   /* in the order played */
     int8_t numHeld, keysDown;                               /* keysDown: keys physically held (for latch) */
+    uint8_t heldCh[EVKP_ARP_HELD];                          /* (hold, the mode off: the channel each held note sounds on) */
+    uint32_t down[4];                                       /* (the mode off: the notes whose keys are down, a bit each) */
     int16_t pos; int8_t dir;
     int playing;                         /* the note sounding, -1 none */
     double untilStep, untilOff;          /* samples */

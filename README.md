@@ -27,13 +27,13 @@ Try it first if you like: `Evenkeel FM1 Emulator.html` runs the same firmware in
 
 1. **Back up first** (optional, recommended). The page can't read out the stock firmware; if you want a copy, read it
    out with [M-Flasher](https://github.com/jvitkauskas/m-flasher). If Evenkeel is already on, **Back up** on the page
-   saves your voices, multis, settings and patterns to a file.
+   saves your voices, multis and settings to a file.
 2. Open `Evenkeel FM1.html` in Chrome or Edge and allow MIDI when it asks. The page holds the firmware and the
    sounds; nothing is downloaded.
 3. **Connect FM-1**, then **Install Evenkeel FM1**: the FM-1 checks the package, restarts into its update mode and
    writes it (about a minute). Don't unplug it.
 4. **Send the sounds**: half of the sample waves don't fit the package and go over next (about half a minute).
-5. Updating later: the same steps with the newer page. Voices, multis, settings and patterns stay on the FM-1.
+5. Updating later: the same steps with the newer page. Voices, multis and settings stay on the FM-1.
 
 Evenkeel FM1 plays its own voices and sounds: it doesn't read other FM-1 firmwares' projects, patterns or samples.
 Its own **Back up** files open in the emulator and restore on any FM-1 running Evenkeel FM1.
@@ -84,7 +84,7 @@ It's never needed: bug reports, voices you made and word of mouth help just as m
     back in, a sample of delay closes the loop, as on the hardware).
   - An arpeggiator (`evkp_arp.*`), an addition the SY77 didn't have: up, down, up-down, as played, random; 1-4
     octaves; 1/4 to 1/32 steps with triplets; gate or tie; latch; 40-240 BPM. It sits in front of the engine and
-    plays each step on its sample.
+    plays each step on its sample. Since 0.9.13 the FM-1 uses only its latch, with the mode off, as HOLD.
   - Savings that make no sound: silent operators and wide-open filters are skipped, released notes end once they're
     below about -90 dB.
   - Work counters and a load model (`evkp_load`): the share of the FM-1's chip the work takes. The per-piece costs
@@ -143,6 +143,28 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 ```
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
+
+## 0.9.13: FLT, MIX and HOLD in place of the arpeggiator and sequencer; no load test at start (10 Dec 2026)
+- Evenkeel FM1 is for sound design: the arpeggiator's modes and the step sequencer are off the panel. Their timing
+  split the audio blocks (each piece a render of its own, the setup again each time), which on a busy FM-1 made them
+  stumble; the engine renders whole blocks again.
+- **FLT** (the ARP button until now): the current element's two filters, then their resonance and sensitivity, one
+  press away (in EDIT they were pages 23-36). Hold EDIT and press a white key for another element.
+- **MIX** (the SEQ button): the voice's elements side by side, a page each for level, detune, note shift and pan; in
+  multi mode the 16 parts' volumes and pans.
+- **HOLD** (the PLAY button): notes sound on after the keys are let go (the panel's or MIDI's), until a new chord
+  replaces them or HOLD is pressed again (the arpeggiator's latch, with its mode off: `evkp_arp.c`). It shows at the
+  top right and lights PLAY. It starts off at power-on; a new voice lets the held notes go. REC does nothing for now.
+- The start: no load test, no Load test / Effects / Chip screens. Only the engine's rep loops are checked against
+  its C (a few ms, silent, as before), and the FM loop is the one every FM-1 measured fastest (the whole-number one).
+- The settings' arpeggiator and sequencer bytes and the patterns stay where they were, unused, so 0.9.12's backups
+  still restore and the settings carry over. The wave ROM is split where 0.9.12 split it (`build.py --keep-split
+  184426`), so sound-tail.bin is 0.9.12's and an FM-1 updated from 0.9.12 needs no new Send the sounds.
+- Checked: the 576 voice renders bit for bit as 0.9.12 (gold), HOLD in 16 cases (keys, MIDI, a new chord, on and off
+  mid-note, a new voice), the install, sounds, backup and restore against the simulated FM-1, the emulator's pages.
+- Build: `firmware/build.py recovered/fm1.ekpr "recovered/Evenkeel FM1 Factory P1 (as the emulator held it).img"
+  "recovered/Evenkeel FM1 Factory P2 (as the emulator held it).img" --keep-split 184426` (0.9.12 rebuilds byte for byte
+  from these without --keep-split).
 
 ## Names (5 Dec 2026, after 0.9.12; the firmware unchanged, byte for byte)
 - Evenkeel FM1's own names no longer use the SY77's: engine/evkp_sy77.* is engine/evkp_vf.* ("vf": the voice-file

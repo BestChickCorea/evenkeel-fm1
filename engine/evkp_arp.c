@@ -9,9 +9,23 @@ void evkp_arp_init(evkp_arp* a, float sampleRate)
     a->bpm = 120.f; a->gate = 0.5f;
     a->sr = sampleRate;
     a->numHeld = a->keysDown = 0;
+    for (int i = 0; i < 4; ++i) a->down[i] = 0;
     a->pos = 0; a->dir = 1; a->playing = -1;
     a->untilStep = a->untilOff = 0;
     a->rng = 0x2545F491u;
+}
+
+static int isDown(const evkp_arp* a, int n) { return (a->down[(n >> 5) & 3] >> (n & 31)) & 1u; }
+static void setDown(evkp_arp* a, int n, int on) { const uint32_t b = 1u << (n & 31); if (on) a->down[(n >> 5) & 3] |= b; else a->down[(n >> 5) & 3] &= ~b; }
+/* hold (the mode off): let go of the held notes, all of them or only those whose keys are up */
+static void releaseHeld(evkp_arp* a, evkp_synth* s, int all)
+{
+    int k = 0;
+    for (int i = 0; i < a->numHeld; ++i) {
+        if (!all && isDown(a, a->held[i])) { a->held[k] = a->held[i]; a->heldVel[k] = a->heldVel[i]; a->heldCh[k] = a->heldCh[i]; ++k; continue; }
+        evkp_midi_note_off(s, a->heldCh[i], a->held[i]);
+    }
+    a->numHeld = (int8_t)k;
 }
 
 static void silence(evkp_arp* a, evkp_synth* s)
@@ -23,8 +37,9 @@ static void silence(evkp_arp* a, evkp_synth* s)
 void evkp_arp_stop(evkp_arp* a, evkp_synth* s)
 {
     silence(a, s);
-    if (a->mode == EVKP_ARP_OFF) for (int i = 0; i < a->numHeld; ++i) evkp_midi_note_off(s, a->channel, a->held[i]);
+    if (a->mode == EVKP_ARP_OFF) releaseHeld(a, s, 1);
     a->numHeld = a->keysDown = 0;
+    for (int i = 0; i < 4; ++i) a->down[i] = 0;
 }
 
 void evkp_arp_set(evkp_arp* a, evkp_synth* s, int mode, int rate, int octaves, float bpm, float gate, int latch)
@@ -32,7 +47,7 @@ void evkp_arp_set(evkp_arp* a, evkp_synth* s, int mode, int rate, int octaves, f
     mode = mode < 0 ? 0 : mode >= EVKP_ARP_MODES ? EVKP_ARP_MODES - 1 : mode;
     if ((mode == EVKP_ARP_OFF) != (a->mode == EVKP_ARP_OFF)) {
         /* on or off: the keys held carry over, what was sounding stops (the next step, or the next key, starts again) */
-        if (a->mode == EVKP_ARP_OFF) for (int i = 0; i < a->numHeld; ++i) evkp_midi_note_off(s, a->channel, a->held[i]);
+        if (a->mode == EVKP_ARP_OFF) releaseHeld(a, s, 1);
         else silence(a, s);
         a->pos = 0; a->dir = 1; a->untilStep = 0;
         if (mode == EVKP_ARP_OFF) a->numHeld = 0;
@@ -42,14 +57,36 @@ void evkp_arp_set(evkp_arp* a, evkp_synth* s, int mode, int rate, int octaves, f
     a->octaves = (int8_t)(octaves < 1 ? 1 : octaves > 4 ? 4 : octaves);
     a->bpm = bpm < 40.f ? 40.f : bpm > 240.f ? 240.f : bpm;
     a->gate = gate < 0.05f ? 0.05f : gate > 1.f ? 1.f : gate;
-    if (!latch && a->latch && a->keysDown == 0) a->numHeld = 0;
+    if (a->mode == EVKP_ARP_OFF) { if (!latch && a->latch) releaseHeld(a, s, 0); }   /* hold off: what isn't still pressed stops */
+    else if (!latch && a->latch && a->keysDown == 0) a->numHeld = 0;
     a->latch = (int8_t)(latch != 0);
 }
 
 void evkp_arp_note_on(evkp_arp* a, evkp_synth* s, int note, int vel)
 {
     if (vel <= 0) { evkp_arp_note_off(a, s, note); return; }
-    if (a->mode == EVKP_ARP_OFF) { evkp_midi_note_on(s, a->channel, note, vel); return; }
+    if (a->mode == EVKP_ARP_OFF) {
+        if (a->latch) {
+            /* hold: the first key after all were let go starts a new chord, the old one stops */
+            if (a->keysDown == 0) releaseHeld(a, s, 1);
+            int at = -1;
+            for (int i = 0; i < a->numHeld; ++i) if (a->held[i] == note && a->heldCh[i] == (uint8_t)a->channel) at = i;
+            if (at >= 0) evkp_midi_note_off(s, a->channel, note);          /* (pressed again while held: once more) */
+            else {
+                if (a->numHeld >= EVKP_ARP_HELD) {   /* full: the oldest stops */
+                    evkp_midi_note_off(s, a->heldCh[0], a->held[0]);
+                    for (int i = 1; i < a->numHeld; ++i) { a->held[i - 1] = a->held[i]; a->heldVel[i - 1] = a->heldVel[i]; a->heldCh[i - 1] = a->heldCh[i]; }
+                    --a->numHeld;
+                }
+                at = a->numHeld++;
+                a->held[at] = (uint8_t)note; a->heldCh[at] = (uint8_t)a->channel;
+            }
+            a->heldVel[at] = (uint8_t)vel;
+        }
+        if (!isDown(a, note)) { setDown(a, note, 1); ++a->keysDown; }
+        evkp_midi_note_on(s, a->channel, note, vel);
+        return;
+    }
     /* latched and every key was let go: a new chord replaces the old one */
     if (a->latch && a->keysDown == 0) a->numHeld = 0;
     ++a->keysDown;
@@ -64,7 +101,12 @@ void evkp_arp_note_on(evkp_arp* a, evkp_synth* s, int note, int vel)
 
 void evkp_arp_note_off(evkp_arp* a, evkp_synth* s, int note)
 {
-    if (a->mode == EVKP_ARP_OFF) { evkp_midi_note_off(s, a->channel, note); return; }
+    if (a->mode == EVKP_ARP_OFF) {
+        if (isDown(a, note)) { setDown(a, note, 0); if (a->keysDown > 0) --a->keysDown; }
+        if (a->latch) for (int i = 0; i < a->numHeld; ++i) if (a->held[i] == note && a->heldCh[i] == (uint8_t)a->channel) return;   /* held: sounds on */
+        evkp_midi_note_off(s, a->channel, note);
+        return;
+    }
     if (a->keysDown > 0) --a->keysDown;
     if (a->latch) return;
     for (int i = 0; i < a->numHeld; ++i)
