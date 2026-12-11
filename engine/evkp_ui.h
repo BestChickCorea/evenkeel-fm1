@@ -39,8 +39,9 @@ typedef struct {
     uint8_t output;                           /* the output's dynamics: 0 a limiter, 1 glue (a compressor, then the limiter), 2 off */
     uint8_t levelled;                         /* 1: Internal's copies of factory voices given 0.9.1's levels (evkp_fm1_relevel_internal); 2: and their sustain fixed (0.9.16, evkp_fm1_fix_sustain_internal) */
     uint8_t lastMem, lastK;                   /* the voice to start on again (the firmware keeps it here) */
-    uint8_t pad[1];
+    uint8_t access;                           /* (0.9.18) EVKP_ACCESS_*: the USB port's use, the large view (was a pad byte, 0) */
 } evkp_ui_settings;
+enum { EVKP_ACCESS_USBKEYS = 1, EVKP_ACCESS_BIGVIEW = 2 };
 
 typedef struct {
     void* user;
@@ -103,6 +104,9 @@ typedef struct {
     float scopeGain;
     uint8_t scopeY[200];                 /* the picture's points, taken once a frame (the strips are drawn one by one) */
     int8_t scopeQuiet;
+    /* (0.9.18) GLO held: the page in large type; the large view's value on a turn (EVKP_ACCESS_BIGVIEW) */
+    int8_t gloHeld, gloUsed, bigHold, bigK;
+    uint32_t gloDownAt, bigUntil;
 } evkp_ui;
 
 void evkp_ui_init(evkp_ui* ui, const evkp_ui_host* host, uint16_t* fb, const evkp_ui_settings* settings);  /* settings 0: defaults */

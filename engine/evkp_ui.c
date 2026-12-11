@@ -98,6 +98,7 @@ static const char* const kPlayMode[2] = {"Voice", "Multi"};
 static const char* const kFxQuality[4] = {"Full", "Light", "Off", "Auto"};   /* (Auto, 0.9.7: Full, Light while busy) */
 static const char* const kFxFrom[2] = {"Each voice", "Global"};
 static const char* const kOutput[3] = {"Limiter", "Glue + limiter", "Off"};
+static const char* const kUsbPort[2] = {"Computer", "Keyboard"};   /* (0.9.18) */
 static const char* const kPartOut[4] = {"Off", "Output 1", "Output 2", "Both"};
 static const char* const kPerc[3] = {"Off", "Second", "Third"};
 static const char* const kPercDecay[2] = {"Slow", "Fast"};
@@ -312,6 +313,10 @@ static const prm kGloProg[] = {G("Program change", 9, F_LIST, 0, 2, kProgChange)
 /* the effects' quality: Light keeps every type for about half the chip, Off lets the sound through dry */
 static const prm kGloFx[] = {G("Effects quality", 28, F_LIST, 0, 3, kFxQuality), G("Effects from", 29, F_LIST, 0, 1, kFxFrom),
     G("Output", 59, F_LIST, 0, 2, kOutput)};
+/* (0.9.18) the USB port: a computer (the device, as always), or a USB-MIDI keyboard through a powered hub; the large
+   view: each knob's value in large type as it turns (GLO held shows the page large either way) */
+static const prm kGloAccess[] = {{"USB port", S_SET, E_RAW, F_LIST, 0, 1, 1, 63, 0, 1, kUsbPort},
+    {"Large view", S_SET, E_RAW, F_LIST, 1, 1, 1, 63, 0, 1, kOffOn}};
 /* the global rack, condensed (its bytes read as a voice's, W_GFX): one chain for every voice and multi, both groups
    summed into it: Modulation -> Reverb -> Reverb 2 / delay. Each unit its type, balance and first two settings */
 static const prm kGfxMain[] = {G("Effects from", 29, F_LIST, 0, 1, kFxFrom), G("Effects quality", 28, F_LIST, 0, 3, kFxQuality),
@@ -467,7 +472,7 @@ static void build(const evkp_ui* ui)
     nItems = nPages = 0; curWhere = W_VOICE;
     const uint8_t* rec = ui->rec;
     const int mode = ui->mode;
-    if (mode == EVKP_BTN_GLO) { section("Keys", kGloKeys, 4, 0, 0); section("MIDI", kGloMidi, 4, 0, 0); section("Program change", kGloProg, 4, 0, 0); section("Effects", kGloFx, 3, 0, 0); return; }
+    if (mode == EVKP_BTN_GLO) { section("Keys", kGloKeys, 4, 0, 0); section("MIDI", kGloMidi, 4, 0, 0); section("Program change", kGloProg, 4, 0, 0); section("Effects", kGloFx, 3, 0, 0); section("USB and view", kGloAccess, 2, 0, 0); return; }
     if (mode == EVKP_BTN_SAVE) { section("Store", kStore, ui->multi ? 3 : 4, 0, 0); return; }
     if (ui->multi) {
         /* multi mode: the parts, the multi's effects; a voice's own pages wait for voice mode */
@@ -1448,11 +1453,108 @@ static void flow(evkp_ui* ui)
     if (ui->batteryRaw > 0) { char b[16], *p = b; p = put(p, "battery "); putd(p, ui->batteryRaw); textR(&font_label, 236, 238, b, C_DOT); }
 }
 
+/* (0.9.18) the large view. Text twice the font's size, its alpha sampled between the font's pixels (a quarter and
+   three quarters of the way), so the strokes stay smooth: no larger font in the flash for it */
+static int textWidth2(const evkp_font* f, const char* s) { return 2 * textWidth(f, s); }
+static int alphaAt(const evkp_font* f, const evkp_glyph* g, int i, int j)
+{
+    if (i < 0 || j < 0 || i >= g->w || j >= g->h) return 0;
+    const int idx = j * g->w + i;
+    return (f->data[g->off + idx / 2] >> ((idx & 1) * 4)) & 15;
+}
+static void text2(const evkp_font* f, int x, int y, const char* s, uint32_t c, int clip)
+{
+    while (*s) {
+        const int ch = (uint8_t)*s++;
+        if (ch < 32 || ch >= 127) continue;
+        const evkp_glyph* g = &f->glyphs[ch - 32];
+        const int top = y + 2 * g->yoff;
+        if (top < D->y1 && top + 2 * g->h > D->y0)
+            for (int J = 0; J < 2 * g->h; ++J) {
+                if (top + J < D->y0 || top + J >= D->y1) continue;
+                const int j0 = (J - 1) >> 1, wj = (J & 1) ? 1 : 3;         /* rows j0 (4 - wj) and j0 + 1 (wj), in quarters */
+                for (int I = 0; I < 2 * g->w; ++I) {
+                    const int X = x + 2 * g->xoff + I;
+                    if (X >= clip) break;
+                    const int i0 = (I - 1) >> 1, wi = (I & 1) ? 1 : 3;
+                    const int a = ((4 - wi) * (4 - wj) * alphaAt(f, g, i0, j0) + wi * (4 - wj) * alphaAt(f, g, i0 + 1, j0)
+                                 + (4 - wi) * wj * alphaAt(f, g, i0, j0 + 1) + wi * wj * alphaAt(f, g, i0 + 1, j0 + 1) + 8) / 16;
+                    blend(X, top + J, c, a);
+                }
+            }
+        x += 2 * g->adv;
+        if (x >= clip) break;
+    }
+}
+/* a value as large as it fits in w: twice the name font, twice the value font, the name font, the value font */
+static void bigValue(int x, int y, int w, const char* v, uint32_t c, int centre, int largest)
+{
+    const evkp_font* f; int two;
+    if (largest && textWidth2(&font_name, v) <= w) { f = &font_name; two = 1; }
+    else if (textWidth2(&font_value, v) <= w) { f = &font_value; two = 1; }
+    else if (textWidth(&font_name, v) <= w) { f = &font_name; two = 0; }
+    else { f = &font_value; two = 0; }
+    const int tw = two ? textWidth2(f, v) : textWidth(f, v), x0 = centre ? x + (w - tw) / 2 : x;
+    if (two) text2(f, x0, y, v, c, x + w); else text(f, x0, y + (f == &font_name ? -6 : -10), v, c, x + w);
+}
+/* the knobs' items on the screen shown: its page's (HOME's and SAVE's cards are a page too) */
+static int shownItems(const evkp_ui* ui, int* first, int* n)
+{
+    if (!nPages) return 0;
+    const pagedef* pg = &pages[clampi(pageOf(ui), 0, nPages - 1)];
+    *first = pg->first; *n = pg->n;
+    return 1;
+}
+/* GLO held: the four knobs' settings, a row each, the value in large type */
+static void bigHoldView(const evkp_ui* ui)
+{
+    int first = 0, n = 0;
+    const int has = shownItems(ui, &first, &n);
+    char v[48];
+    if (!has) {
+        /* nothing on the knobs here: the voice, large */
+        const int m = ui->mode;
+        text(&font_title, 12, 40, m == EVKP_BTN_REC ? "FLOW" : kModeName[m][0] ? kModeName[m] : "", kModeColour[m], 228);
+        char name[24]; int len = ui->multi ? 20 : 10;
+        const uint8_t* r = ui->multi ? ui->mrec : ui->rec + 1;
+        while (len > 0 && (r[len - 1] == ' ' || r[len - 1] == 0)) --len;
+        for (int i = 0; i < len; ++i) name[i] = (char)(r[i] < 32 || r[i] > 126 ? '?' : r[i]);
+        name[len] = 0;
+        text(&font_title, 12, 100, ui->multi ? "Multi" : "Voice", C_LABEL, 228);
+        bigValue(12, 156, 216, name, C_TEXT, 0, 1);
+        return;
+    }
+    for (int i = 0; i < 4; ++i) {
+        const int y = 2 + 59 * i;
+        if (i) rect(8, y - 2, 224, 1, C_LINE);
+        if (i >= n) continue;
+        const item* it = &items[first + i];
+        rect(10, y + 7, 8, 8, kKnob[i]);
+        text(&font_title, 24, y + 17, labelOf(ui, it), C_LABEL, 234);
+        valueText(ui, it, v);
+        bigValue(10, y + 54, 224, v, C_TEXT, 0, 0);
+    }
+}
+/* the large view on (GLO): the knob just turned, its value in large type, for a moment */
+static void bigTurnView(const evkp_ui* ui)
+{
+    int first = 0, n = 0;
+    if (!shownItems(ui, &first, &n) || ui->bigK >= n) return;
+    const item* it = &items[first + ui->bigK];
+    char v[48];
+    rrect(6, 58, 228, 124, 8, C_POP);
+    rrect(6, 58, 228, 4, 2, kKnob[(int)ui->bigK]);
+    textC(&font_title, 120, 92, labelOf(ui, it), C_LABEL);
+    valueText(ui, it, v);
+    bigValue(14, 160, 212, v, C_TEXT, 1, 1);
+}
+
 static void render(evkp_ui* ui)
 {
     D = ui;
     build(ui);
     rect(0, 0, EVKP_UI_W, EVKP_UI_H, C_BG);
+    if (ui->bigHold) { bigHoldView(ui); return; }
     header(ui);
     const int m = ui->mode;
     int page = clampi(pageOf(ui), 0, nPages ? nPages - 1 : 0);
@@ -1494,7 +1596,8 @@ static void render(evkp_ui* ui)
         textC(&font_title, 120, 112, "Choose what to edit", C_TEXT);
         textC(&font_label, 120, 132, ui->multi ? "White keys, from the left:" : isDrumSet(ui->rec) ? "A drum set: play the key." : "White keys, from the left:", C_LABEL);
         textC(&font_label, 120, 147, ui->multi ? "parts 1-16" : isDrumSet(ui->rec) ? "" : "common, elements 1-4, operators 1-6", C_LABEL);
-    } else if (ui->popup[0][0] && (int32_t)(ui->popupUntil - ui->ms) > 0) popupBox(ui);
+    } else if (ui->bigK >= 0 && (int32_t)(ui->bigUntil - ui->ms) > 0) bigTurnView(ui);
+    else if (ui->popup[0][0] && (int32_t)(ui->popupUntil - ui->ms) > 0) popupBox(ui);
 }
 
 int evkp_ui_draw(evkp_ui* ui)
@@ -1755,6 +1858,7 @@ void evkp_ui_init(evkp_ui* ui, const evkp_ui_host* host, uint16_t* fb, const evk
     ui->mmem = (int8_t)clampi(ui->set.multiMem / 16, 0, EVKP_MEMS - 1); ui->mk = (int8_t)(ui->set.multiMem % 16);
     ui->lastPos = -2;
     ui->battery = -1;
+    ui->bigK = -1;
     ui->dirty = 1;
 }
 void evkp_ui_start(evkp_ui* ui, int mem, int k)
@@ -1825,6 +1929,13 @@ void evkp_ui_button(evkp_ui* ui, int b, int down)
         popup(ui, "Octave", t, 600);
         return;
     }
+    if (b == EVKP_BTN_GLO) {
+        /* (0.9.18) GLO: a press opens it, as before (on letting go); held, the page shown in large type (the knobs
+           still turn it) until it's let go */
+        if (down) { ui->gloHeld = 1; ui->gloUsed = 0; ui->gloDownAt = ui->ms; }
+        else { const int opens = !ui->gloUsed && !ui->bigHold; ui->gloHeld = 0; ui->bigHold = 0; if (opens) openMode(ui, EVKP_BTN_GLO); }
+        return;
+    }
     if (!down) return;
     if (b == EVKP_BTN_PLAY) {
         /* (0.9.13) HOLD: notes sound on after the keys are let go, until a new chord (the sequencer's PLAY before) */
@@ -1846,6 +1957,7 @@ void evkp_ui_encoder(evkp_ui* ui, int e, int steps)
         return;
     }
     build(ui);
+    if (ui->gloHeld) ui->gloUsed = 1;
     if (e == EVKP_ENC_SELECT) { ui->page[(int)ui->mode] = (int8_t)clampi(pageOf(ui) + steps, 0, nPages ? nPages - 1 : 0); return; }
     if (e == EVKP_ENC_ALGORITHM && ui->multi) { ui->part = (int8_t)clampi(ui->part + steps, 0, 15); partChanged(ui); return; }
     if (e == EVKP_ENC_ALGORITHM) {
@@ -1866,9 +1978,13 @@ void evkp_ui_encoder(evkp_ui* ui, int e, int steps)
     }
     if (e >= EVKP_ENC_K1 && e <= EVKP_ENC_K4) {
         const int k = e - EVKP_ENC_K1;
-        if (!nPages) return;
-        const pagedef* pg = &pages[clampi(pageOf(ui), 0, nPages - 1)];
-        if (k < pg->n) turn(ui, &items[pg->first + k], steps);
+        int first, n;
+        if (!shownItems(ui, &first, &n)) return;
+        if (k < n) {
+            turn(ui, &items[first + k], steps);
+            if (ui->gloHeld) ui->gloUsed = 1;
+            if ((ui->set.access & EVKP_ACCESS_BIGVIEW) && !ui->bigHold) { ui->bigK = (int8_t)k; ui->bigUntil = ui->ms + 1500u; }
+        }
     }
 }
 void evkp_ui_key(evkp_ui* ui, int key, int vel)
@@ -1965,6 +2081,8 @@ void evkp_ui_tick(evkp_ui* ui, uint32_t ms)
     ui->ms = ms;
     if (ui->mode == EVKP_BTN_REC && ms - ui->flowAt >= 50u) { ui->flowAt = ms; ui->dirty = 1; }   /* (FLOW: 20 pictures a second) */
     if (hadPopup && (int32_t)(ui->popupUntil - ms) <= 0) { ui->popup[0][0] = 0; ui->dirty = 1; }
+    if (ui->gloHeld && !ui->bigHold && ms - ui->gloDownAt >= 350u) { ui->bigHold = 1; ui->dirty = 1; }   /* (0.9.18) */
+    if (ui->bigK >= 0 && (int32_t)(ui->bigUntil - ms) <= 0) { ui->bigK = -1; ui->dirty = 1; }
     if (ui->saveHeld && !ui->saveUsed && ms - ui->saveDownAt > 700) {
         /* SAVE held: the edits undone */
         ui->saveUsed = 1;

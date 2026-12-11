@@ -16,6 +16,7 @@
 #include <stdint.h>
 #define FELUCCA_CDC 0
 #define FELUCCA_OTA 1
+#define FELUCCA_USB_HOST 1   /* (0.9.18) GLO USB: Keyboard: a USB-MIDI controller through a powered hub */
 #ifndef EVK_ID
 #define EVK_ID "FM-1_7073"                  /* the identity installers see (== the package's: fm1pkg.py --product) */
 #endif
@@ -39,6 +40,7 @@
 #include "fm1_clock.h"
 #include "libc.c"
 #include "usb.c"
+#include "midi_uart.c"   /* (0.9.18) the TRS jack: MIDI in, always on */
 #include "ota.c"
 #include "../engine/evkp_fm1.h"
 
@@ -289,7 +291,7 @@ void fm1_timer5_irq(void)
     evkp_prof[EVKP_P_KEYS] += fm1_ticks() - t;    /* (the scan: it nests into the render, so its time is inside theirs) */
     acc += t - last; last = t;
     while (acc >= 1000u * FM1_TICKS_PER_US) { acc -= 1000u * FM1_TICKS_PER_US; fm1_ms++; }
-    if (++sub == 3u) { sub = 0; usb_poll(); }    /* (1.7 kHz at the 5 kHz scan; it was 2 kHz) */
+    if (++sub == 3u) { sub = 0; usb_poll(); uart_midi_poll(); }    /* (1.7 kHz at the 5 kHz scan; it was 2 kHz) */
 }
 extern void isr_timer5(void);
 
@@ -891,6 +893,7 @@ static void app_main(void)
     for (uint32_t i = 0; i < sizeof abuf / 4u; ++i) abuf[i] = 0;
     fm1_audio_init(abuf, HALF_FRAMES * 2u, isr_alnk0, 3);
     usb_start();
+    uart_midi_init();                         /* (before TIMER5: PORTH read-modify-write) */
     fm1_timer5_start(isr_timer5, 4);          /* above the audio: the scan and USB nest into the render */
     FM1_T5_PRD = 1200u;                       /* 5 kHz, not the BSP's 10 (0.8.6): the scan took 5 % of every half;
                                                  a frame of the 11 columns is now 455 Hz, still far past a finger */
@@ -903,7 +906,39 @@ static void app_main(void)
     for (;;) {
         const uint32_t now = fm1_ms;
         fm1_wdt_feed();
+#if FELUCCA_USB_HOST
+        usb_host_task(now);                         /* (0.9.18) before usb_retry, as the BSP asks (docs/USB_HOST.md) */
+#endif
         usb_retry(now);
+#if FELUCCA_USB_HOST
+        /* (0.9.18) GLO's USB port: Keyboard makes the port the host of a USB-MIDI keyboard (through a powered hub: the
+           port gives no power). Every power-on starts as the computer's device; Keyboard takes over 3 s later only if no
+           computer has set the FM-1 up by then, so the Evenkeel page and an update always find it with a computer */
+        {
+            static uint8_t decided, was;
+            const uint8_t want = (fm1.ui.set.access & EVKP_ACCESS_USBKEYS) != 0;
+            if (want != was) {
+                was = want;
+                if (decided) {
+                    usb_host_switch(want);
+                    if (!want) evkp_ui_message(&fm1.ui, "USB port: Computer", "", 1500);
+                }
+            }
+            if (!decided && now > 3000u) {
+                decided = 1;
+                if (want && usb.config) evkp_ui_message(&fm1.ui, "USB: a computer is here", "Keyboard mode waits", 3000);
+                else if (want) usb_host_switch(1);
+            }
+            switch (usb_host_message()) {
+                case UH_MSG_ON: evkp_ui_message(&fm1.ui, "USB port: Keyboard", "through a powered hub", 2500); break;
+                case UH_MSG_MIDI: evkp_ui_message(&fm1.ui, "USB keyboard here", "", 1500); break;
+                case UH_MSG_NOMIDI: evkp_ui_message(&fm1.ui, "USB: not a MIDI device", "", 2500); break;
+                case UH_MSG_LOW: evkp_ui_message(&fm1.ui, "USB: can't use that one", "a low-speed device", 2500); break;
+                case UH_MSG_LOST: evkp_ui_message(&fm1.ui, "USB keyboard gone", "", 1500); break;
+                default: break;
+            }
+        }
+#endif
         if (usb.uboot_req) { usb_detach(); fm1_enter_uboot(); }
         /* the installer's handshake, and the page's transfers in the same framing */
         const uint32_t d = ota_service();
@@ -958,13 +993,14 @@ static void app_main(void)
             }
             if (pot < 0 || v > pot + 2 || v < pot - 2) { pot = v;   /* (0.9.14: 2 either way, the knob's wobble ignored) */ evkp_ui_master(&fm1.ui, v); }
         }
-        /* MIDI in (USB; the ring usb.c fills) */
+        /* MIDI in (USB, the TRS jack (0.9.18); the ring usb.c and midi_uart.c fill) */
         while (mi_r != mi_w) {
             const uint32_t pkt = midi_in_q[mi_r % MQ];
             mi_r++;
             const uint32_t st = (pkt >> 8) & 0xFFu;
             if (st >= 0x80u && st < 0xF0u) evkp_fm1_midi(&fm1, (int)st, (int)((pkt >> 16) & 0x7Fu), (int)((pkt >> 24) & 0x7Fu));
         }
+        if (midi_usb_lost) { midi_usb_lost = 0; audio_lock(1); evkp_all_off(&fm1.synth); audio_lock(0); }   /* (0.9.18) the keyboard's notes, let go */
         if (midi_in_overflow) { midi_in_overflow = 0; audio_lock(1); evkp_all_off(&fm1.synth); audio_lock(0); }
 
         /* the load: fewer voices before the audio breaks up; back up slowly */

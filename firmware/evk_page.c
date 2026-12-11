@@ -22,7 +22,7 @@
  *                       rest of the effects, the key scan, and all the voices (that core's); then (0.8.5 on) the chip's
  *                       speeds (main.c, chip_test: tenths of a cycle an operation, seven) */
 #ifndef EVK_VERSION
-#define EVK_VERSION 0, 9, 17                 /* (build.py --version sets it) */
+#define EVK_VERSION 0, 9, 18                 /* (build.py --version sets it) */
 #endif
 static uint8_t page_buf[0x1000];
 static uint32_t page_at = 0xFFFFFFFFu;
