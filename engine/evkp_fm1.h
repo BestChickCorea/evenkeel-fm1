@@ -57,6 +57,13 @@ void evkp_fm1_fx_refresh(evkp_fm1* f);
  * given the factory voice's levels as they are now (0.9.1 levelled the factory voices): its volume, its elements' or
  * keys' levels. Nothing else of theirs changes. Returns how many; the host stores Internal after. */
 int evkp_fm1_relevel_internal(uint8_t* internal, uint32_t internalSize, const uint8_t* const presets[2], const uint32_t presetSizes[2]);
+/* (0.9.16) the factory voices' FM operators had their last key-on step left at rate 63, level 63: after the decay the
+ * note jumped back to full and held there (heard on long notes, HOLD most of all, as a pause and a restart, or one
+ * part coming in late). evkp_fm1_fix_sustain_voice: such an operator's Level 4 set to its Level 3, so the note sustains
+ * where its decay got to; returns how many operators. evkp_fm1_fix_sustain_internal: the same for Internal's copies of
+ * factory voices (the same name and voice mode as one in Preset 1 or 2); returns how many voices. */
+int evkp_fm1_fix_sustain_voice(uint8_t* record, uint32_t recordSize);
+int evkp_fm1_fix_sustain_internal(uint8_t* internal, uint32_t internalSize, const uint8_t* const presets[2], const uint32_t presetSizes[2]);
 /* Internal from an SY77 image written into it (every voice to the wide layout); slots emptied to store into */
 void evkp_fm1_widen_internal(uint8_t* internal);
 void evkp_fm1_empty_slots(uint8_t* internal, int from, int n);

@@ -26,11 +26,13 @@ EXPORT(util_apply) void util_apply(void) { evkp_fm1_settings(&fm1, &util); }
 /* (0.9.2, once) a kept Internal's copies of factory voices to the factory voices' 0.9.1 levels (as the device) */
 EXPORT(relevel) int relevel(void)
 {
-    if (fm1.ui.set.levelled) return 0;
+    if (fm1.ui.set.levelled >= 2) return 0;
     const uint8_t* const pre[2] = {preset1, preset2};
     const uint32_t presz[2] = {EVKP_VF_IMAGE, EVKP_VF_IMAGE};
-    const int n = evkp_fm1_relevel_internal(internal, EVKP_VF_WIDE, pre, presz);
-    fm1.ui.set.levelled = 1; evkp_fm1_settings(&fm1, &fm1.ui.set);
+    int n = 0;
+    if (!fm1.ui.set.levelled) n = evkp_fm1_relevel_internal(internal, EVKP_VF_WIDE, pre, presz);
+    n += evkp_fm1_fix_sustain_internal(internal, EVKP_VF_WIDE, pre, presz);    /* (0.9.16, once) */
+    fm1.ui.set.levelled = 2; evkp_fm1_settings(&fm1, &fm1.ui.set);
     return n;
 }
 /* the sequencer's patterns (kept by the page as the device keeps them in flash) */

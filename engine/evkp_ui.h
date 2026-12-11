@@ -37,7 +37,7 @@ typedef struct {
     uint8_t fxGlobal;                         /* the effects from: 0 each voice's (and multi's) own, 1 the global rack */
     uint8_t globalFx[29];                     /* the global rack (as a voice's 29 effect bytes) */
     uint8_t output;                           /* the output's dynamics: 0 a limiter, 1 glue (a compressor, then the limiter), 2 off */
-    uint8_t levelled;                         /* 1: Internal's copies of factory voices given 0.9.1's levels (evkp_fm1_relevel_internal) */
+    uint8_t levelled;                         /* 1: Internal's copies of factory voices given 0.9.1's levels (evkp_fm1_relevel_internal); 2: and their sustain fixed (0.9.16, evkp_fm1_fix_sustain_internal) */
     uint8_t lastMem, lastK;                   /* the voice to start on again (the firmware keeps it here) */
     uint8_t pad[1];
 } evkp_ui_settings;

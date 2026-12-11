@@ -240,6 +240,43 @@ void evkp_fm1_empty_slots(uint8_t* internal, int from, int n)
     }
 }
 
+int evkp_fm1_fix_sustain_voice(uint8_t* r, uint32_t size)
+{
+    static const char* const kLayout[10] = {"F", "FF", "FFFF", "F", "FF", "W", "WW", "WWWW", "FW", "FFWW"};
+    if (r[0] > 9) return 0;                                    /* (a drum set or an empty slot) */
+    const char* l = kLayout[r[0]];
+    int at = size > 720u ? 102 : 84, n = 0;                    /* (bank D's and Internal's wide records: four switch blocks) */
+    for (int e = 0; l[e]; ++e) {
+        if (l[e] == 'F') for (int o = 0; o < 6; ++o) {
+            uint8_t* op = r + at + 39 * o;                     /* R1-R4 at 0-3, L1-L4 at 6-9 */
+            if (op[3] == 63 && op[9] == 63 && op[8] < 63) { op[9] = op[8]; ++n; }
+        }
+        at += l[e] == 'F' ? 313 : 99;
+    }
+    return n;
+}
+int evkp_fm1_fix_sustain_internal(uint8_t* internal, uint32_t internalSize, const uint8_t* const presets[2], const uint32_t presetSizes[2])
+{
+    int done = 0;
+    for (int k = 0; k < 64; ++k) {
+        const uint32_t sz = evkp_vf_record_size(internalSize, k);
+        uint8_t* r = internal + evkp_vf_record_offset(internalSize, k);
+        if (r[0] > 9) continue;
+        int copyOf = 0;
+        for (int b = 0; b < 2 && !copyOf; ++b) {
+            if (!presets[b]) continue;
+            for (int j = 0; j < 64 && !copyOf; ++j) {
+                const uint8_t* q = presets[b] + evkp_vf_record_offset(presetSizes[b], j);
+                int same = q[0] == r[0];
+                for (int i = 1; i <= 10 && same; ++i) same = q[i] == r[i];
+                copyOf = same;
+            }
+        }
+        if (copyOf && evkp_fm1_fix_sustain_voice(r, sz)) ++done;
+    }
+    return done;
+}
+
 int evkp_fm1_relevel_internal(uint8_t* internal, uint32_t internalSize, const uint8_t* const presets[2], const uint32_t presetSizes[2])
 {
     static const int8_t kElements[10] = {1, 2, 4, 1, 2, 1, 2, 4, 2, 4};       /* by voice mode (10: a drum set) */

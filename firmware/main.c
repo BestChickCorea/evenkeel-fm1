@@ -420,7 +420,7 @@ static void save_state(void)
     audio_quiet(0);
 }
 /* at boot: the internal memory and the settings as kept, or new ones (the factory voices, bank D empty) */
-static int relevelled, relevel_save;      /* (0.9.2) the voices load_state relevelled, to store and to say */
+static int relevelled, relevel_save, fixed_sustain;      /* (0.9.2) the voices load_state relevelled, to store and to say */
 static int load_state(void)
 {
     const state_t* s = (const state_t*)FM1_XIP(STATE_AT);
@@ -432,17 +432,19 @@ static int load_state(void)
         memcpy(internal, in, EVKP_VF_WIDE);
         memcpy(&fm1.song, &s->song, sizeof fm1.song);
         evkp_fm1_settings(&fm1, &s->set);
-        if (!fm1.ui.set.levelled) {
-            /* (0.9.2, once) Internal's copies of factory voices to the factory voices' 0.9.1 levels */
+        if (fm1.ui.set.levelled < 2) {
             const uint8_t* const pre[2] = {SOUND(evk_sound.p1), SOUND(evk_sound.p2)};
             const uint32_t presz[2] = {EVKP_VF_IMAGE, EVKP_VF_IMAGE};
-            relevelled = evkp_fm1_relevel_internal(internal, EVKP_VF_WIDE, pre, presz);
-            fm1.ui.set.levelled = 1; evkp_fm1_settings(&fm1, &fm1.ui.set);
+            /* (0.9.2, once) Internal's copies of factory voices to the factory voices' 0.9.1 levels */
+            if (!fm1.ui.set.levelled) relevelled = evkp_fm1_relevel_internal(internal, EVKP_VF_WIDE, pre, presz);
+            /* (0.9.16, once) and their sustain fixed as the factory voices' were */
+            fixed_sustain = evkp_fm1_fix_sustain_internal(internal, EVKP_VF_WIDE, pre, presz);
+            fm1.ui.set.levelled = 2; evkp_fm1_settings(&fm1, &fm1.ui.set);
             relevel_save = 1;
         }
         return 1;
     }
-    fm1.ui.set.levelled = 1;              /* (a fresh Internal is the factory voices as they are now) */
+    fm1.ui.set.levelled = 2;              /* (a fresh Internal is the factory voices as they are now) */
     memcpy(internal, SOUND(evk_sound.p1), EVKP_VF_IMAGE);
     evkp_fm1_widen_internal(internal);
     evkp_fm1_empty_slots(internal, 48, 16);
@@ -914,11 +916,13 @@ static void app_main(void)
         }
         if (!boots_ok && now > 2000u) { boots_ok = 1; bootguard.pending = 0; bootguard.failed = 0; }
         if (fm_report_at && now > fm_report_at) { fm_report_at = 0; fm_report(); chip_report_at = now + 15500u; }
-        if (relevel_save && now > 57000u) {          /* (0.9.2, once: the audio running, so the flash can be written; after the start-up messages) */
+        if (relevel_save && now > 3000u && !notes && evkp_active_elements(&fm1.synth, 0, 0) == 0) {
+            /* (0.9.2 / 0.9.16, once: the audio running, so the flash can be written; in silence, as 0.9.14's saves) */
             relevel_save = 0;
             save_internal(); save_state();
-            static char t[28]; char* o = t; o = bnum(o, (uint32_t)relevelled); o = bput(o, relevelled == 1 ? " voice" : " voices");
-            evkp_ui_message(&fm1.ui, "Internal: new levels", t, 4000);
+            static char t[40]; char* o = t;
+            if (fixed_sustain) { o = bnum(o, (uint32_t)fixed_sustain); o = bput(o, fixed_sustain == 1 ? " voice" : " voices"); evkp_ui_message(&fm1.ui, "Internal: sustains fixed", t, 4000); }
+            else if (relevelled) { o = bnum(o, (uint32_t)relevelled); o = bput(o, relevelled == 1 ? " voice" : " voices"); evkp_ui_message(&fm1.ui, "Internal: new levels", t, 4000); }
         }
         if (chip_report_at && now > chip_report_at) { chip_report_at = 0; chip_report(); }
 
