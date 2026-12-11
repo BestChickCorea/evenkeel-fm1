@@ -393,6 +393,7 @@ browser goes onto the FM-1, and the other way round.</p>
 <tr><td>The install stopped</td><td>Connect and install again: the FM-1 waits in its update mode until it's done.</td></tr>
 <tr><td>It won't start</td><td>After two failed starts in a row it goes into its update mode by itself. Install again from the installer page.</td></tr>
 <tr><td>"Flash locked"</td><td>Evenkeel couldn't confirm the FM-1's flash chip, so it stores nothing. Install again; if it persists, go back to stock (below) and report it.</td></tr>
+<tr><td>"USB: not a MIDI device" with a USB keyboard</td><td>The hub was found before the keyboard was ready: unplug the keyboard from the hub and plug it back in, and wait for "USB keyboard here". Use the hub's first port: big hubs (7 or 10 ports, card readers) are often a hub inside a hub, which the FM-1 can't reach. The TRS jack is the sure way in.</td></tr>
 <tr><td>Notes cut off in big chords</td><td>The 16 + 16 element voices are shared; voices with fewer elements leave more notes. GLO, Effects quality <i>Auto</i> also helps.</td></tr>
 <tr><td>Back to stock</td><td>Any FM-1 installer puts another firmware on, M-VAVE's own V15 included (The Firmware Hub has it). If nothing finds the FM-1, the rescue script in the release zip puts stock back: see the <a href="https://github.com/BestChickCorea/evenkeel-fm1#installing">README</a>.</td></tr>
 </table></div>
