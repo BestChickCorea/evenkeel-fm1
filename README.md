@@ -144,6 +144,18 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
 
+## 0.9.18: TRS MIDI in, a USB keyboard, large type (10 Dec 2026)
+- **TRS MIDI in**, always on: fm1-base's `device/midi_uart.c` (Charles Vestal, MPL-2.0; from Felucca 1.0) as
+  `firmware/midi_uart.c`: PH8, UART1 RX at 31250 baud, DMA into a ring, polled from TIMER5 beside `usb_poll`, into
+  usb.c's MIDI ring as source 2 (cable 1). fm1-base's `tests/trs_test.c` passes against it.
+- **GLO, USB and view, USB port: Computer / Keyboard**: the BSP's USB-MIDI host (`FELUCCA_USB_HOST`, from Melodee;
+  `docs/USB_HOST.md`) for a class-compliant controller through a powered hub (the port gives no power). Every power-on
+  starts as the computer's device; Keyboard takes over 3 s later only if no computer has configured the FM-1, so
+  the page and updates always find it. A lost keyboard lets its notes go.
+- **Large type**: hold GLO for the page's four settings large, a row each (the knobs still work; a tap still opens
+  GLO). GLO, Large view On: each knob's name and value large for 1.5 s as it turns. The fonts drawn twice their size,
+  sampled between their pixels, so no larger font is stored. The settings' last byte (a pad) holds both.
+
 ## 0.9.17: FLOW, the battery, the real version (10 Dec 2026)
 - **FLOW** (the REC button): the voice's signal flow. An FM element's algorithm: its six operators in the order they
   run (OP6 first); what goes into each (from another operator through a register, blue; feedback, amber; from the
@@ -901,7 +913,8 @@ difference 2.05 dB (Melodium), the other 35 within 1 dB. The rest still match as
 ## Licence and what ships
 - Code: Evenkeel FM1's own code is AGPL-3.0-or-later (LICENSE) with an additional permission for the JieLi SDK boot
   files and compiler runtime that the firmware package carries (LICENSES/Evenkeel-FM1-JieLi-SDK-exception.txt). The
-  board support code under firmware/bsp/ is felucca-bsp's, MPL-2.0 (firmware/bsp/LICENSING.md).
+  board support code under firmware/bsp/ is felucca-bsp's, MPL-2.0 (firmware/bsp/LICENSING.md). firmware/midi_uart.c (the TRS
+  input, 0.9.18) is fm1-base's, MPL-2.0 too (the same licence text: firmware/bsp/LICENSE).
 - Sounds: the wave ROM that ships is the recovered lost build's (recovered/fm1.ekpr). Its own credits (the footer of
   recovered/app.html): Versilian Studios' Versilian Community Sample Library and VSCO 2 Community Edition (CC0,
   confirmed in their LICENSE files), "the University of Iowa Electronic Music Studios' instrument samples (free for
