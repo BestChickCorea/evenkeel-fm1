@@ -940,21 +940,20 @@ static void app_main(void)
         if (now - last_pot >= 40u) {
             last_pot = now;
             const int v = (int)(fm1_adc_read(FM1_ADC_MASTER) * 127 / 1023);
-            /* (0.9.17) the battery, every 2 s: its divider on PB1 (fm1_adc.h), smoothed. The scale: one FM-1, fully
-               charged, read 522-524 (on USB and off), taken as 4.2 V; the rest of the curve a Li-ion cell's, until a
-               low reading measures it. FLOW shows the raw reading */
+            /* (0.9.17) the battery, every 2 s: its divider on PB1 (ADC ch3, fm1_adc.h), smoothed. The scale is the
+               stock firmware's, as fm1-x0x (Charles Vestal, GPL-3.0), Melodee and dxsloop use it: 591 and over full,
+               561 two thirds, 531 a third, under that empty; the percentage runs straight between them (501: 0).
+               There's no charging line: with a USB host the FM-1 is on USB power (the top bar says so). FLOW shows
+               the raw reading */
             static uint32_t last_bat; static int bat_avg;
             if (now - last_bat >= 2000u || !last_bat) {
                 last_bat = now ? now : 1u;
                 const int b = fm1_adc_read(FM1_ADC_BATT);
                 if (b > 0) {
                     bat_avg = bat_avg ? (bat_avg * 3 + b + 2) / 4 : b;
-                    const int mv = bat_avg * 4200 / 523;
-                    static const int16_t kMv[7] = {3400, 3600, 3700, 3750, 3850, 4000, 4150}, kPc[7] = {0, 10, 25, 40, 60, 80, 100};
-                    int pc = 100;
-                    if (mv <= kMv[0]) pc = 0;
-                    else for (int i = 1; i < 7; ++i) if (mv <= kMv[i]) { pc = kPc[i - 1] + (kPc[i] - kPc[i - 1]) * (mv - kMv[i - 1]) / (kMv[i] - kMv[i - 1]); break; }
-                    evkp_ui_battery(&fm1.ui, pc, bat_avg);
+                    int pc = (bat_avg - 501) * 100 / 90;
+                    pc = pc < 0 ? 0 : pc > 100 ? 100 : pc;
+                    evkp_ui_battery(&fm1.ui, usb.config && !usb.suspended ? 101 : pc, bat_avg);   /* (101: on USB power) */
                 }
             }
             if (pot < 0 || v > pot + 2 || v < pot - 2) { pot = v;   /* (0.9.14: 2 either way, the knob's wobble ignored) */ evkp_ui_master(&fm1.ui, v); }

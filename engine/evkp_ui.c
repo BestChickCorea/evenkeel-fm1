@@ -1191,11 +1191,16 @@ static void header(const evkp_ui* ui)
     const int bat = ui->battery >= 0, right = bat ? 206 : 230;
     text(&font_head, 6 + cw + 9, 17, t, C_TEXT, (ui->set.arpLatch ? right - 34 : right) - 2);
     if (ui->set.arpLatch) textR(&font_label, right, 17, "HOLD", kKnob[1]);     /* (0.9.13) HOLD on */
-    if (bat) {                                                                 /* (0.9.17) the battery */
-        const int p = clampi(ui->battery, 0, 100), fillw = (14 * p + 50) / 100;
-        const uint32_t c = p > 30 ? kKnob[2] : p > 15 ? kKnob[1] : kKnob[0];
+    if (bat) {                                                                 /* (0.9.17) the battery (101: on USB power) */
         rect(212, 8, 20, 11, C_LABEL); rect(213, 9, 18, 9, C_BG); rect(232, 11, 2, 5, C_LABEL);
-        if (fillw > 0) rect(214, 10, fillw, 7, c);
+        if (ui->battery > 100) {                                               /* a bolt: on USB power */
+            const uint32_t c = kKnob[3];
+            line(225, 10, 220, 14, c); line(226, 10, 221, 14, c); rect(220, 14, 7, 1, c); line(226, 14, 221, 18, c); line(225, 14, 220, 18, c);
+        } else {
+            const int p = clampi(ui->battery, 0, 100), fillw = (14 * p + 50) / 100;
+            const uint32_t c = p > 34 ? kKnob[2] : p > 10 ? kKnob[1] : kKnob[0];
+            if (fillw > 0) rect(214, 10, fillw, 7, c);
+        }
     }
     rect(0, 26, EVKP_UI_W, 1, C_LINE);
 }
