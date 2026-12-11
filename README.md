@@ -144,6 +144,20 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
 
+## 0.9.17: FLOW, the battery, the real version (10 Dec 2026)
+- **FLOW** (the REC button): the voice's signal flow. An FM element's algorithm: its six operators in the order they
+  run (OP6 first); what goes into each (from another operator through a register, blue; feedback, amber; from the
+  one just before, the short arrow; the sample element, the accumulator and noise as W, S and N tags); what each
+  adds to the output (green, down to the line going out); a bar for each operator's output level. A sample element:
+  its source and its two filters. Then the whole voice (its elements, the effects, out), and the sound itself live
+  below: the output, every second sample, in a ring the effects' render fills (`evkp_fm1.scope`), steadied on a
+  rising zero crossing, taken once a frame, 20 frames a second while FLOW shows. Hold EDIT and press a white key for
+  another element.
+- **The battery** at the top right: ADC ch3 (PB1's divider), every 2 s, smoothed, on the stock firmware's scale as
+  fm1-x0x (Charles Vestal), Melodee and dxsloop read it (591 full, 561 two thirds, 531 a third); a bolt on USB power
+  (there's no charging line). FLOW shows the raw reading.
+- The FM-1 tells the page its real version (0.9.13-0.9.16 said 0.9.12): `firmware/build.py --version`.
+
 ## 0.9.16: the factory voices' sustain (10 Dec 2026)
 - 98 of the 128 factory voices had FM operators (658 in all) whose last key-on step was left at rate 63, level 63:
   after the decay the note jumped back to full and held there. Short notes never got that far; held ones (HOLD most
