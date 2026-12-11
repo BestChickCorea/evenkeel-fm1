@@ -144,6 +144,20 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
 
+## 0.9.16: the factory voices' sustain (10 Dec 2026)
+- 98 of the 128 factory voices had FM operators (658 in all) whose last key-on step was left at rate 63, level 63:
+  after the decay the note jumped back to full and held there. Short notes never got that far; held ones (HOLD most
+  of all) faded, then restarted, or one part came in late when its operator got there. Each such operator's Level 4
+  is now its Level 3: the note sustains where its decay got to (`evkp_fm1_fix_sustain_voice`; the images
+  `recovered/Evenkeel FM1 Factory P1/P2 (0.9.16, sustains fixed).img`).
+- Internal's copies of factory voices (the same name and voice mode) are fixed the same way, once, at the first start
+  ("Internal: sustains fixed"; settings.levelled 2), and kept in silence. Voices of other names aren't touched.
+- The sample elements' envelopes that rise again after a dip (Upright, Saloon Pno, Archtop, and the strings' and
+  pads' swells) are as they were: some are meant.
+- Checked: the voices left alone render bit for bit as before (gold), HOLD's cases, the Internal fix (every copy
+  then equals its fixed factory voice; a second run changes nothing; a renamed voice untouched), the install, sounds,
+  backup and restore against the simulated FM-1. Build: as 0.9.13's, with the (0.9.16, sustains fixed) images.
+
 ## 0.9.15: both flash chips named (10 Dec 2026)
 - Evenkeel FM1 has always run on both FM-1 flash chips: the first units' Puya P25Q80 (85 60 14) and the UC25HQ80
   (B3 60 14) of the units sold since autumn 2026, and any other standard 1 MiB SPI NOR. But only the first ID was
