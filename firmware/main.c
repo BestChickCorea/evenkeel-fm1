@@ -940,16 +940,16 @@ static void app_main(void)
         if (now - last_pot >= 40u) {
             last_pot = now;
             const int v = (int)(fm1_adc_read(FM1_ADC_MASTER) * 127 / 1023);
-            /* (0.9.17) the battery, every 2 s: its divider on PB1 (fm1_adc.h), smoothed. The scale is a first guess
-               (the ADC's 1023 at 3.3 V, the divider halving the cell's voltage) until it's measured on an FM-1: FLOW
-               shows the raw reading for that */
+            /* (0.9.17) the battery, every 2 s: its divider on PB1 (fm1_adc.h), smoothed. The scale: one FM-1, fully
+               charged, read 522-524 (on USB and off), taken as 4.2 V; the rest of the curve a Li-ion cell's, until a
+               low reading measures it. FLOW shows the raw reading */
             static uint32_t last_bat; static int bat_avg;
             if (now - last_bat >= 2000u || !last_bat) {
                 last_bat = now ? now : 1u;
                 const int b = fm1_adc_read(FM1_ADC_BATT);
                 if (b > 0) {
                     bat_avg = bat_avg ? (bat_avg * 3 + b + 2) / 4 : b;
-                    const int mv = bat_avg * 6600 / 1023;
+                    const int mv = bat_avg * 4200 / 523;
                     static const int16_t kMv[7] = {3400, 3600, 3700, 3750, 3850, 4000, 4150}, kPc[7] = {0, 10, 25, 40, 60, 80, 100};
                     int pc = 100;
                     if (mv <= kMv[0]) pc = 0;
