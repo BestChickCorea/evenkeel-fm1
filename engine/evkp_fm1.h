@@ -33,6 +33,9 @@ typedef struct {
     int fxAutoLight;            /* (0.9.7) Effects quality Auto, and the platform short of time: the effects at Light */
     int voiceOk, playingMulti;
     void (*lock)(int on);                /* 1: hold the audio off; 0: let it go (null: nothing to lock) */
+    int16_t scope[EVKP_SCOPE_N];         /* (0.9.17) the output for FLOW's live picture: every second sample (scopeAt: how many) */
+    volatile uint32_t scopeAt;
+    uint32_t scopePhase;
 } evkp_fm1;
 
 /* images: Internal (wide, writable), Preset 1, Preset 2 (the SY77's layout; may be read only); fb: the panel's

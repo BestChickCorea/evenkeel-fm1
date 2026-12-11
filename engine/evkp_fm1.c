@@ -128,6 +128,7 @@ void evkp_fm1_init(evkp_fm1* f, float sr, const uint8_t* rom, uint32_t romBytes,
     zerob(&h, sizeof h);
     for (int m = 0; m < EVKP_MEMS; ++m) { h.images[m] = images[m]; h.sizes[m] = sizes[m]; }
     h.rom = rom; h.romBytes = romBytes;
+    h.scope = f->scope; h.scopeAt = &f->scopeAt;
     h.user = f; h.voice = hostVoice; h.multi = hostMulti; h.seq = 0; h.note = hostNote; h.settings = hostSettings; h.stored = hostStored;
     evkp_ui_init(&f->ui, &h, fb, 0);
     f->settings = f->ui.set;
@@ -213,6 +214,15 @@ void evkp_fm1_render_fx(evkp_fm1* f, const float* const g[4], float* outL, float
     for (int i = 0; i < n; ++i) { f->gainNow += step; outL[i] *= f->gainNow; outR[i] *= f->gainNow; }
     f->gainNow = target;
     dynamics(f, outL, outR, n);
+    /* (0.9.17) FLOW's live picture: every second sample, mono */
+    uint32_t at = f->scopeAt;
+    for (int i = (int)(f->scopePhase & 1u); i < n; i += 2) {
+        float v = (outL[i] + outR[i]) * 16383.f;
+        v = v > 32767.f ? 32767.f : v < -32767.f ? -32767.f : v;
+        f->scope[at % EVKP_SCOPE_N] = (int16_t)v; ++at;
+    }
+    f->scopePhase += (uint32_t)n;
+    f->scopeAt = at;
 }
 void evkp_fm1_render(evkp_fm1* f, int n)
 {

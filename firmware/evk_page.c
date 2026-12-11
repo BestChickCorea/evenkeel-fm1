@@ -5,7 +5,7 @@
  * page_tail_check(), page_lock(), page_commit(), PAGE_FLASH_OK, PAGE_SPLIT, PAGE_TAIL_LEN, PAGE_TAIL_CRC, tail_ok,
  * and TAIL_AT / TAIL_END (the tail's flash).
  *
- *   0x70 info        -> 0x70: "EKF1", 0, 9, 12, tail there, flash ok, the ROM's split, the tail's length, its CRC32,
+ *   0x70 info        -> 0x70: "EKF1", the version (3 bytes, EVK_VERSION), tail there, flash ok, the ROM's split, the tail's length, its CRC32,
  *                       where it goes, the flash's JEDEC id (3), the flash controller's read mode (32 bytes)
  *   0x71 tail write  offset(4) data(<= 512), in order: gathered a sector at a time, each erased and written once
  *                    -> 0x71 status(1) code(1) 0 0 offset(4); status 1 a bad request, 2 the write failed (code: the
@@ -21,6 +21,9 @@
  *                       the halves' time: FM, sample, single-cycle and model elements, modulation and reverb units, the
  *                       rest of the effects, the key scan, and all the voices (that core's); then (0.8.5 on) the chip's
  *                       speeds (main.c, chip_test: tenths of a cycle an operation, seven) */
+#ifndef EVK_VERSION
+#define EVK_VERSION 0, 9, 17                 /* (build.py --version sets it) */
+#endif
 static uint8_t page_buf[0x1000];
 static uint32_t page_at = 0xFFFFFFFFu;
 static void page_reply(uint32_t cmd, int status, uint32_t a)
@@ -34,7 +37,7 @@ static void page_service(uint32_t d)
     const uint32_t cmd = ota_dec[2], n = d - 7u;
     const uint8_t* body = ota_dec + 6;
     if (cmd == 0x70) {
-        uint8_t b[32] = {'E', 'K', 'F', '1', 0, 9, 12, 0};
+        uint8_t b[32] = {'E', 'K', 'F', '1', EVK_VERSION, 0};      /* (0.9.17: the version from build.py; 0.9.13-0.9.16 said 0.9.12) */
         b[7] = (uint8_t)(tail_ok | (PAGE_FLASH_OK ? 2 : 0));
         ota_wr32(b + 8, PAGE_SPLIT); ota_wr32(b + 12, PAGE_TAIL_LEN); ota_wr32(b + 16, PAGE_TAIL_CRC); ota_wr32(b + 20, TAIL_AT);
         ota_wr32(b + 24, PAGE_FLASH_ID); b[28] = (uint8_t)PAGE_FLASH_MODE;

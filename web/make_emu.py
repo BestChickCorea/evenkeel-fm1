@@ -6,7 +6,7 @@ import base64, sys, datetime
 tpl, wasm, rom, p1, p2, out = sys.argv[1:7]
 b = lambda f, n=None: base64.b64encode(open(f, 'rb').read()[:n]).decode()
 s = open(tpl, encoding='utf-8').read()
-build = 'Firmware rebuilt ' + datetime.date.today().strftime('%-d %b %Y') + ' (0.9.16).'
+build = 'Firmware rebuilt ' + datetime.date.today().strftime('%-d %b %Y') + ' (0.9.17).'
 for k, v in (('@WASM@', b(wasm)), ('@ROM@', b(rom)), ('@P1@', b(p1, 0xFE00)), ('@P2@', b(p2, 0xFE00)), ('@BUILD@', build)):
     assert k in s, k
     s = s.replace(k, v, 1)

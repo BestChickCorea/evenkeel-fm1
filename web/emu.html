@@ -128,6 +128,7 @@ kbd { font: 12px ui-monospace, monospace; padding: 1px 5px; border: 1px solid va
       <ul>
         <li><b>FLT</b> (ARP until 0.9.13): the element's two filters, then their resonance and sensitivity. Hold <b>EDIT</b> and press a white key for another element.</li>
         <li><b>MIX</b> (SEQ until 0.9.13): every element side by side: level, detune, note shift and pan, a page each. In multi mode: the parts' volumes and pans.</li>
+        <li><b>FLOW</b> (REC until 0.9.17): the signal's way through the voice: the element's algorithm (which operator goes into which, feedback in amber, what goes out in green), or a sample element's source and filters; then the elements, the effects and out; and the sound itself, live. Hold <b>EDIT</b> and press a white key for another element.</li>
         <li><b>HOLD</b> (PLAY until 0.9.13): notes sound on after you let go, until you play a new chord; press it again to stop them. <b>HOLD</b> shows at the top right while it's on.</li>
         <li>Keys: <kbd>A</kbd>–<kbd>'</kbd> are the white keys from F2, <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd> <kbd>Y</kbd> <kbd>U</kbd> <kbd>O</kbd> <kbd>P</kbd> <kbd>[</kbd> the sharps (the letters are on the keys). Hold <kbd>Shift</kbd> for EDIT: <kbd>Shift</kbd>+<kbd>A</kbd> common, <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>G</kbd> elements 1–4, <kbd>H</kbd> to <kbd>'</kbd> operators 1–6.</li>
         <li><kbd>Z</kbd> <kbd>X</kbd> octave (and OCT− / OCT+ on the SAVE and voice mode pages), <kbd>Space</kbd> HOLD, <kbd>←</kbd> <kbd>→</kbd> SELECT, <kbd>↑</kbd> <kbd>↓</kbd> PRESETS, <kbd>,</kbd> <kbd>.</kbd> ALGORITHM.</li>
@@ -148,7 +149,7 @@ const IMG = 0xFE00;
 
 /* ---- the panel, laid out as the FM-1's (screen in the middle, SELECT PRESETS ALGORITHM MASTER on the left,
    KNOB 1-4 on the right, two rows of six buttons, the octave buttons, 27 keys F3-G5) ---- */
-const BTN = ['FX', 'SCL', 'ENV', 'LFO', 'EDIT', 'GLO', 'HOME', 'SAVE', 'FLT', 'MIX', 'HOLD', 'REC', 'OCT−', 'OCT+'];
+const BTN = ['FX', 'SCL', 'ENV', 'LFO', 'EDIT', 'GLO', 'HOME', 'SAVE', 'FLT', 'MIX', 'HOLD', 'FLOW', 'OCT−', 'OCT+'];
 const dev = $('dev');
 function el(tag, cls, x, y, html) { const e = document.createElement(tag); if (cls) e.className = cls; e.style.left = x + 'px'; e.style.top = y + 'px'; if (html) e.innerHTML = html; dev.appendChild(e); return e; }
 el('div', 'brand', 44, 22, 'EVENKEEL <b>FM1</b>');

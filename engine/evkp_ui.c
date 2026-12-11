@@ -17,8 +17,8 @@ enum {
 };
 static const uint32_t kKnob[4] = {0xf86848, 0xf8c038, 0x38d098, 0x48a8f8};
 static const uint32_t kModeColour[EVKP_BTNS] = {0xf86cb8, 0x80dc68, 0xf88c58, 0x58c8f8, 0xb084f8, 0xc8c8c8, 0xf0f0f0, 0xf85858,
-                                               0xf8c840, 0x40dc78, 0xf0f0f0, 0xf0f0f0, 0xf0f0f0, 0xf0f0f0};
-static const char* const kModeName[EVKP_BTNS] = {"FX", "SCL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "FLT", "MIX", "", "", "", ""};
+                                               0xf8c840, 0x40dc78, 0xf0f0f0, 0x48d8d0, 0xf0f0f0, 0xf0f0f0};
+static const char* const kModeName[EVKP_BTNS] = {"FX", "SCL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "FLT", "MIX", "", "FLOW", "", ""};
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static int sm(int v, int bits) { const int mag = v & ((1 << bits) - 1); return ((v >> bits) & 1) ? -mag : mag; }
@@ -1179,7 +1179,7 @@ static void header(const evkp_ui* ui)
     } else {
     o = put(o, ui->mem == EVKP_MEM_P1 ? "P1 " : ui->mem == EVKP_MEM_P2 ? "P2 " : "I ");
     o = putSlot(o, ui->k);
-    if ((m == EVKP_BTN_EDIT && ui->el >= 0) || m == EVKP_BTN_ENV || m == EVKP_BTN_LFO || m == EVKP_BTN_SCL || m == EVKP_BTN_FLT) {
+    if ((m == EVKP_BTN_EDIT && ui->el >= 0) || m == EVKP_BTN_ENV || m == EVKP_BTN_LFO || m == EVKP_BTN_SCL || m == EVKP_BTN_FLT || m == EVKP_BTN_REC) {
         const int e = shownElement(ui);
         if (e >= 0 && !isDrumSet(ui->rec)) {
             o = put(o, "  E"); o = putd(o, e + 1);
@@ -1188,8 +1188,15 @@ static void header(const evkp_ui* ui)
     }
     if (ui->edited) o = put(o, " *");
     }
-    text(&font_head, 6 + cw + 9, 17, t, C_TEXT, ui->set.arpLatch ? 170 : 200);
-    if (ui->set.arpLatch) textR(&font_label, 230, 17, "HOLD", kKnob[1]);     /* (0.9.13) HOLD on */
+    const int bat = ui->battery >= 0, right = bat ? 206 : 230;
+    text(&font_head, 6 + cw + 9, 17, t, C_TEXT, (ui->set.arpLatch ? right - 34 : right) - 2);
+    if (ui->set.arpLatch) textR(&font_label, right, 17, "HOLD", kKnob[1]);     /* (0.9.13) HOLD on */
+    if (bat) {                                                                 /* (0.9.17) the battery */
+        const int p = clampi(ui->battery, 0, 100), fillw = (14 * p + 50) / 100;
+        const uint32_t c = p > 30 ? kKnob[2] : p > 15 ? kKnob[1] : kKnob[0];
+        rect(212, 8, 20, 11, C_LABEL); rect(213, 9, 18, 9, C_BG); rect(232, 11, 2, 5, C_LABEL);
+        if (fillw > 0) rect(214, 10, fillw, 7, c);
+    }
     rect(0, 26, EVKP_UI_W, 1, C_LINE);
 }
 
@@ -1285,6 +1292,157 @@ static void saveScreen(const evkp_ui* ui)
     text(&font_label, 13, 220, "OCT+ stores   OCT- back", C_TEXT, EVKP_UI_W);
 }
 
+/* ---------------------------------------------------------------- FLOW (0.9.17): the signal's way, and the sound live */
+static const char* shortFx(const char* s) { return s[0] && s[1] == ' ' ? s + 2 : s[0] && s[1] && s[2] == ' ' ? s + 3 : s; }
+static void arrowR(int x, int y, uint32_t c) { rect(x - 2, y - 2, 1, 5, c); rect(x - 1, y - 1, 1, 3, c); rect(x, y, 1, 1, c); }
+static void arrowD(int x, int y, uint32_t c) { rect(x - 2, y - 2, 5, 1, c); rect(x - 1, y - 1, 3, 1, c); rect(x, y, 1, 1, c); }
+/* an FM element's algorithm: its six operators in the order they run (OP6 first), what goes into each (above: from
+   another operator through a register, blue; feedback, amber; from the one just before, the short arrow between), and
+   what each adds to the output (green, down to the line that goes out) */
+static void flowAlgorithm(const evkp_ui* ui, int e)
+{
+    const uint8_t* r = ui->rec;
+    const int base = elementAt(r, e), bx0 = 6, pitch = 38, bw = 30, by = 78, bh = 22, bus = 114;
+    int lane = 0, firstCarrier = -1, lastCarrier = -1;
+    for (int i = 0; i < 6; ++i) {
+        const uint8_t* b = r + base + 39 * i;
+        const int x = bx0 + i * pitch, src[2] = {b[19] & 15, b[19] >> 4}, sh[2] = {b[21] & 7, (b[21] >> 3) & 7};
+        const int dst = b[20] & 3, oac0 = (b[20] >> 2) & 3, tl = b[27];
+        int tags = 0;
+        for (int q = 0; q < 2; ++q) {
+            const int c = src[q];
+            if (!sh[q] || c < 1 || c > 10) continue;
+            if (c == 1 && i > 0) { rect(x - (pitch - bw) + 1, by + bh / 2, pitch - bw - 3, 1, C_LABEL); arrowR(x - 2, by + bh / 2, C_LABEL); continue; }
+            if (c == 2 || c == 9 || c == 10) {          /* the sample element, the accumulator, noise: a tag over the box */
+                const char* t = c == 2 ? "W" : c == 9 ? "S" : "N";
+                const uint32_t col = c == 2 ? C_WM : c == 9 ? kKnob[2] : C_LABEL;
+                const int tx = x + 4 + tags * 11;
+                rrect(tx, by - 13, 9, 9, 2, col); textC(&font_label, tx + 5, by - 5, t, C_BG);
+                rect(tx + 4, by - 4, 1, 4, col); ++tags;
+                continue;
+            }
+            const int fb = c >= 6, k = fb ? c - 5 : c - 2;
+            int w = -1;                                 /* the operator that writes register k (before this one, or any for feedback) */
+            for (int j = 0; j < (fb ? 6 : i); ++j) if ((r[base + 39 * j + 20] & 3) == k) w = j;
+            if (w < 0) continue;
+            const uint32_t col = fb ? kKnob[1] : kKnob[3];
+            const int x0 = bx0 + w * pitch + bw / 2 + (fb ? 3 : -3), x1 = x + bw / 2 + (q ? 4 : -4);
+            if (w == i) {                               /* feedback from itself: a small loop over the box */
+                rect(x + bw - 6, by - 6, 1, 6, col); rect(x + bw - 6, by - 6, 8, 1, col); rect(x + bw + 1, by - 6, 1, 10, col); rect(x + bw - 1, by + 4, 3, 1, col);
+                continue;
+            }
+            const int y = by - 8 - 5 * (lane++ % 5);
+            const int xl = x0 < x1 ? x0 : x1, xr = x0 < x1 ? x1 : x0;
+            rect(x0, y, 1, by - y, col); rect(xl, y, xr - xl + 1, 1, col); rect(x1, y, 1, by - y - 2, col); arrowD(x1, by - 1, col);
+        }
+        (void)dst;
+        const int carrier = oac0 == 1;
+        if (carrier) { if (firstCarrier < 0) firstCarrier = i; lastCarrier = i; rect(x + bw / 2, by + bh, 1, bus - by - bh, kKnob[2]); }
+        rrect(x, by, bw, bh, 3, tl ? C_CARD : C_BG);
+        if (!tl) { rect(x, by, bw, 1, C_LINE); rect(x, by + bh - 1, bw, 1, C_LINE); rect(x, by, 1, bh, C_LINE); rect(x + bw - 1, by, 1, bh, C_LINE); }
+        char n[2] = {(char)('6' - i), 0};
+        textC(&font_head, x + bw / 2, by + 15, n, ui->op == 5 - i ? kModeColour[EVKP_BTN_ENV] : tl ? C_TEXT : C_LABEL);
+        if (tl) rect(x + 3, by + bh - 3, (bw - 6) * tl / 127, 1, carrier ? kKnob[2] : kKnob[3]);
+    }
+    if (firstCarrier >= 0) {
+        const int x0 = bx0 + firstCarrier * pitch + bw / 2;
+        rect(x0, bus, 226 - x0, 1, kKnob[2]); arrowR(228, bus, kKnob[2]);
+        textR(&font_label, 236, bus - 4, "out", kKnob[2]);
+    }
+    (void)lastCarrier;
+}
+/* a sample element: where its sound comes from, then its filters */
+static void flowSample(const evkp_ui* ui, int e)
+{
+    const uint8_t* s = ui->rec + elementAt(ui->rec, e);
+    const int src = clampi(s[0], 0, 4), v = s[1];
+    const char* name = src == 1 ? kCard[clampi(v, 0, 11)] : src == 3 ? kCycles[clampi(v, 0, 31)] : src == 4 ? kModels[clampi(v, 0, NMODELS - 1)] : src == 2 ? "the FM element" : kWaves[clampi(v, 0, 111)];
+    rrect(6, 70, 86, 40, 4, C_CARD);
+    text(&font_label, 12, 84, kWmSources[src], C_LABEL, 90);
+    text(&font_head, 12, 101, name, C_WM, 90);
+    rect(94, 90, 6, 1, C_LABEL); arrowR(101, 90, C_LABEL);
+    for (int f = 0; f < 2; ++f) {
+        const uint8_t* q = s + 26 + 25 * f;
+        const int x = 104 + 68 * f;
+        rrect(x, 70, 62, 40, 4, q[0] ? C_CARD : C_BG);
+        char t[16], *o = t; o = put(o, "Filter "); o = putd(o, f + 1); if (q[0]) put(o, q[0] == 2 ? " HP" : " LP");
+        text(&font_label, x + 5, 84, t, C_LABEL, x + 60);
+        o = t;
+        if (!q[0]) put(o, "off"); else putHz(o, evkp_info_cutoff(q[1], q[0] == 2));
+        text(&font_label, x + 5, 101, t, q[0] ? C_TEXT : C_LABEL, x + 60);
+        if (f == 0) { rect(x + 63, 90, 2, 1, C_LABEL); arrowR(x + 67, 90, C_LABEL); }
+    }
+}
+static void flow(evkp_ui* ui)
+{
+    const uint32_t col = kModeColour[EVKP_BTN_REC];
+    const uint8_t* r = ui->rec;
+    const int e = ui->multi ? -1 : shownElement(ui), n = ui->multi ? 0 : elementCount(r);
+    char t[40], *o = t;
+    /* the title: the element shown, and what it is */
+    if (ui->multi) o = put(o, "Multi: 16 parts");
+    else if (isDrumSet(r)) o = put(o, "Drum set: 61 keys");
+    else if (e >= 0) {
+        o = put(o, "Element "); o = putd(o, e + 1);
+        if (isFm(r, e)) { o = put(o, ": FM, alg. "); putd(o, r[elementAt(r, e) + 234] + 1); }
+        else o = put(o, ": sample");
+    }
+    text(&font_title, 10, 45, t, col, 236);
+    if (e >= 0 && !isDrumSet(r)) { if (isFm(r, e)) flowAlgorithm(ui, e); else flowSample(ui, e); }
+    else textC(&font_label, 120, 92, ui->multi ? "HOME twice: a voice's own flow" : "Each key its own wave", C_LABEL);
+    /* the whole voice: its elements, the effects, out */
+    const int cy = 124, ch = 22;
+    int x = 6;
+    for (int i = 0; i < n && !isDrumSet(r); ++i) {
+        const int fm = isFm(r, i), on = i == e;
+        rrect(x, cy, 26, ch, 3, on ? (fm ? kModeColour[EVKP_BTN_EDIT] : C_WM) : C_CARD);
+        char s2[4] = {(char)('1' + i), 0}; textC(&font_head, x + 13, cy + 11, s2, on ? C_BG : C_TEXT);
+        textC(&font_label, x + 13, cy + 20, fm ? "FM" : "WM", on ? C_BG : fm ? C_DIMTEXT : C_WM);
+        x += 29;
+    }
+    if (x > 6) { rect(x, cy + ch / 2, 8, 1, C_LABEL); arrowR(x + 9, cy + ch / 2, C_LABEL); x += 12; }
+    {
+        const uint8_t* fx = ui->set.fxGlobal ? ui->set.globalFx - 11 : ui->multi ? ui->mrec + 9 : r;
+        const int mod = clampi(fx[12], 0, 4), rev = clampi(fx[26], 0, 40);
+        const int w = 232 - 34 - x;
+        rrect(x, cy, w, ch, 3, C_CARD);
+        text(&font_label, x + 5, cy + 9, mod ? shortFx(kModTypes[mod]) : "no modulation", mod ? kModeColour[EVKP_BTN_FX] : C_LABEL, x + w - 3);
+        text(&font_label, x + 5, cy + 19, rev ? shortFx(kRevTypes[rev]) : "no reverb", rev ? kModeColour[EVKP_BTN_FX] : C_LABEL, x + w - 3);
+        x += w;
+        rect(x, cy + ch / 2, 6, 1, C_LABEL); arrowR(x + 7, cy + ch / 2, C_LABEL);
+        rrect(x + 10, cy, 24, ch, 3, C_CARD); textC(&font_label, x + 22, cy + 15, "out", C_TEXT);
+    }
+    /* the sound now: the output, every second sample, steadied on a rising zero crossing */
+    const int sy = 152, sh2 = 74, mid = sy + sh2 / 2;
+    rect(4, sy, 232, sh2, 0x0c1218);
+    rect(4, mid, 232, 1, C_LINE);
+    enum { SHOW = 200, LOOK = EVKP_SCOPE_N - SHOW - 4 };
+    if (ui->h.scope && ui->h.scopeAt && ui->y0 == 0) {          /* (taken once a frame, at its first strip) */
+        const uint32_t at = *ui->h.scopeAt;
+        const int16_t* sc = ui->h.scope;
+        const uint32_t from0 = at - SHOW - LOOK;
+        uint32_t from = at - SHOW;
+        int peak = 0;
+        for (uint32_t k = from0; k != at; ++k) { const int v = sc[k % EVKP_SCOPE_N]; const int a = v < 0 ? -v : v; if (a > peak) peak = a; }
+        for (uint32_t k = from0 + 1; k != from0 + LOOK; ++k) {
+            const int a = sc[(k - 1) % EVKP_SCOPE_N], b = sc[k % EVKP_SCOPE_N];
+            if (a < 0 && b >= 0 && b - a > peak / 8) { from = k; }
+        }
+        const float target = peak > 160 ? (float)(sh2 / 2 - 4) / (float)peak : (float)(sh2 / 2 - 4) / 160.f;
+        ui->scopeGain = ui->scopeGain <= 0.f || target < ui->scopeGain ? target : ui->scopeGain + (target - ui->scopeGain) * 0.15f;   /* (down at once: no clipping) */
+        for (int i = 0; i < SHOW; ++i) {
+            const int v = sc[(from + (uint32_t)i) % EVKP_SCOPE_N];
+            ui->scopeY[i] = (uint8_t)clampi(mid - (int)((float)v * ui->scopeGain), sy + 1, sy + sh2 - 2);
+        }
+        ui->scopeQuiet = (int8_t)(peak <= 160);
+    }
+    if (ui->h.scope && ui->y1 > sy && ui->y0 < sy + sh2) {        /* (only the strips the picture is in) */
+        for (int i = 1; i < SHOW; ++i) line(18 + i, ui->scopeY[i - 1], 19 + i, ui->scopeY[i], col);
+        if (ui->scopeQuiet) textC(&font_label, 120, sy + 16, "play a note", C_LABEL);
+    }
+    if (ui->batteryRaw > 0) { char b[16], *p = b; p = put(p, "battery "); putd(p, ui->batteryRaw); textR(&font_label, 236, 238, b, C_DOT); }
+}
+
 static void render(evkp_ui* ui)
 {
     D = ui;
@@ -1294,6 +1452,7 @@ static void render(evkp_ui* ui)
     const int m = ui->mode;
     int page = clampi(pageOf(ui), 0, nPages ? nPages - 1 : 0);
     if (m == EVKP_BTN_HOME) home(ui);
+    else if (m == EVKP_BTN_REC) flow(ui);
     else if (m == EVKP_BTN_SAVE) {
         text(&font_title, 10, 45, "Store", kModeColour[m], 200);
         textR(&font_label, 229, 46, "1/1", C_LABEL);
@@ -1590,6 +1749,7 @@ void evkp_ui_init(evkp_ui* ui, const evkp_ui_host* host, uint16_t* fb, const evk
     if (ui->set.seqGate < 5) ui->set.seqGate = 50;
     ui->mmem = (int8_t)clampi(ui->set.multiMem / 16, 0, EVKP_MEMS - 1); ui->mk = (int8_t)(ui->set.multiMem % 16);
     ui->lastPos = -2;
+    ui->battery = -1;
     ui->dirty = 1;
 }
 void evkp_ui_start(evkp_ui* ui, int mem, int k)
@@ -1668,7 +1828,7 @@ void evkp_ui_button(evkp_ui* ui, int b, int down)
         popup(ui, "Hold", ui->set.arpLatch ? "on: notes sound on" : "off", 700);
         return;
     }
-    if (b == EVKP_BTN_REC) return;          /* (free since the sequencer went) */
+    if (b == EVKP_BTN_REC) { openMode(ui, EVKP_BTN_REC); return; }   /* (0.9.17) FLOW: the signal's way, and the sound live */
     openMode(ui, b);
 }
 void evkp_ui_encoder(evkp_ui* ui, int e, int steps)
@@ -1719,7 +1879,7 @@ void evkp_ui_key(evkp_ui* ui, int key, int vel)
         else if (w >= 1 && w <= n) { ui->el = (int8_t)(w - 1); }
         else if (w >= 5 && w <= 10 && isFm(ui->rec, shownElement(ui))) { if (ui->el < 0) ui->el = (int8_t)shownElement(ui); ui->op = (int8_t)(w - 5); }
         else return;
-        if (ui->mode != EVKP_BTN_EDIT && ui->mode != EVKP_BTN_ENV && ui->mode != EVKP_BTN_LFO && ui->mode != EVKP_BTN_SCL && ui->mode != EVKP_BTN_FLT) ui->mode = EVKP_BTN_EDIT;
+        if (ui->mode != EVKP_BTN_EDIT && ui->mode != EVKP_BTN_ENV && ui->mode != EVKP_BTN_LFO && ui->mode != EVKP_BTN_SCL && ui->mode != EVKP_BTN_FLT && ui->mode != EVKP_BTN_REC) ui->mode = EVKP_BTN_EDIT;
         build(ui);
         if (ui->page[(int)ui->mode] >= nPages) ui->page[(int)ui->mode] = 0;
         return;
@@ -1763,6 +1923,7 @@ static void leds(evkp_ui* ui)
     fill(l, 0, EVKP_UI_LEDS);
     const int m = ui->mode;
     if (m >= 0 && m < EVKP_BTN_PLAY) l[m] = EVKP_LED_ON;
+    if (m == EVKP_BTN_REC) l[EVKP_BTN_REC] = EVKP_LED_ON;
     if (ui->editHeld) l[EVKP_BTN_EDIT] = EVKP_LED_ON;
     if (ui->edited && m != EVKP_BTN_SAVE) l[EVKP_BTN_SAVE] = EVKP_LED_BLINK;
     if (ui->octave < 0) l[EVKP_BTN_OCTDOWN] = EVKP_LED_ON;
@@ -1788,10 +1949,16 @@ static void leds(evkp_ui* ui)
     if (ui->medited && ui->multi && m != EVKP_BTN_SAVE) l[EVKP_BTN_SAVE] = EVKP_LED_BLINK;
     if (ui->set.arpLatch) { l[EVKP_BTN_PLAY] = EVKP_LED_ON; l[41] = EVKP_LED_ON; }   /* (0.9.13) HOLD on: PLAY and the transport light */
 }
+void evkp_ui_battery(evkp_ui* ui, int percent, int raw)
+{
+    if (ui->battery != percent) { ui->battery = (int16_t)percent; ui->dirty = 1; }
+    ui->batteryRaw = (int16_t)raw;
+}
 void evkp_ui_tick(evkp_ui* ui, uint32_t ms)
 {
     const int hadPopup = ui->popup[0][0] && (int32_t)(ui->popupUntil - ui->ms) > 0;
     ui->ms = ms;
+    if (ui->mode == EVKP_BTN_REC && ms - ui->flowAt >= 50u) { ui->flowAt = ms; ui->dirty = 1; }   /* (FLOW: 20 pictures a second) */
     if (hadPopup && (int32_t)(ui->popupUntil - ms) <= 0) { ui->popup[0][0] = 0; ui->dirty = 1; }
     if (ui->saveHeld && !ui->saveUsed && ms - ui->saveDownAt > 700) {
         /* SAVE held: the edits undone */

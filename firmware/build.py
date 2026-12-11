@@ -218,7 +218,7 @@ def build_loader(out):
 
 
 # ---- the app
-def build_app(out, blob, ident):
+def build_app(out, blob, ident, version="0.9.17"):
     o = out / "obj"; o.mkdir(parents=True, exist_ok=True)
     (o / "sound.bin").write_bytes(blob)
     (o / "sound.S").write_text('\t.section .evk_sound,"a",@progbits\n\t.p2align 2\n\t.globl evk_sound\nevk_sound:\n'
@@ -230,7 +230,7 @@ def build_app(out, blob, ident):
     for f in ENGINE:
         cc(*CFLAGS, "-O2" if f in FAST else "-Os", "-DEVKP_RAM_WAVES", "-DEVKP_REP=1", PROF, '-DEVKP_HOT=__attribute__((section(".ram_text.evkp")))', *INC, "-c", ROOT / "engine" / f, "-o", o / (f + ".o"))
         objs.append(o / (f + ".o"))
-    cc(*CFLAGS, "-Os", PROF, "-DEVKP_REP=1", "-DFM1_CPU1=1", "-DFM1_CPU1_FALLBACK=1", *INC, f'-DEVK_ID="{ident}"', "-c", HERE / "main.c", "-o", o / "main.o")
+    cc(*CFLAGS, "-Os", PROF, "-DEVKP_REP=1", "-DFM1_CPU1=1", "-DFM1_CPU1_FALLBACK=1", *INC, f'-DEVK_ID="{ident}"', "-DEVK_VERSION=" + version.replace(".", ","), "-c", HERE / "main.c", "-o", o / "main.o")
     objs.append(o / "main.o")
     elf = out / "app.elf"
     rt = TC / "pi32v2" / "lib" / "r3" / "libcompiler_rt.a"
@@ -260,6 +260,7 @@ def main():
     ap.add_argument("rom", type=Path); ap.add_argument("p1", type=Path); ap.add_argument("p2", type=Path)
     ap.add_argument("--out", type=Path, default=HERE / "build")
     ap.add_argument("--id", default="FM-1_7073")
+    ap.add_argument("--version", default="0.9.17", help="the version the FM-1 tells the page (major.minor.patch)")
     ap.add_argument("--keep-split", type=int, default=0, help="split the ROM at this offset (an earlier build's, "
                     "as it printed it: its sound-tail.bin then stays the same)")
     a = ap.parse_args()
@@ -270,13 +271,13 @@ def main():
     if rom[:4] != b"EKPR":
         raise SystemExit("build: the ROM isn't an EKPR")
     # pass 1: where the sound data starts (the code doesn't depend on its size)
-    _, s, sec = build_app(out, sound_blob(rom, p1, p2, 1 << 20)[0][:40], a.id)
+    _, s, sec = build_app(out, sound_blob(rom, p1, p2, 1 << 20)[0][:40], a.id, a.version)
     start = sec[".evk_sound"][1]
     room = APP_BASE + APP_SLOT - start
     blob, tail, split = sound_blob(rom, p1, p2, room, a.keep_split)
     if TAIL_AT + len(tail) > TAIL_END:
         raise SystemExit(f"build: the tail ({len(tail)} B) doesn't fit its flash")
-    img, s2, sec2 = build_app(out, blob, a.id)
+    img, s2, sec2 = build_app(out, blob, a.id, a.version)
     assert sec2[".evk_sound"][1] == start, "the sound data moved"
     (out / "app.bin").write_bytes(img)
     (out / "sound-tail.bin").write_bytes(tail)

@@ -59,7 +59,12 @@ typedef struct {
     evkp_seq* seq;                       /* the step sequencer (its song too), run by the host's audio */
     void (*settings)(void* user, const evkp_ui_settings* s);    /* GLO or ARP changed: apply */
     void (*stored)(void* user, int what);                       /* 1: Internal changed (keep it), 16: the settings */
+    /* (0.9.17) FLOW's live picture: the output, every second sample, in a ring of EVKP_SCOPE_N (scopeAt: the count
+       written so far) */
+    const int16_t* scope;
+    const volatile uint32_t* scopeAt;
 } evkp_ui_host;
+enum { EVKP_SCOPE_N = 384 };
 
 typedef struct {
     evkp_ui_host h;
@@ -92,10 +97,17 @@ typedef struct {
     uint8_t mrec[170];
     /* the sequencer's step page and step entry */
     int8_t seqStep, stepKeys, stepEntered, lastPos;
+    /* (0.9.17) the battery (evkp_ui_battery: -1 not known), and FLOW's last frame */
+    int16_t battery, batteryRaw;
+    uint32_t flowAt;
+    float scopeGain;
+    uint8_t scopeY[200];                 /* the picture's points, taken once a frame (the strips are drawn one by one) */
+    int8_t scopeQuiet;
 } evkp_ui;
 
 void evkp_ui_init(evkp_ui* ui, const evkp_ui_host* host, uint16_t* fb, const evkp_ui_settings* settings);  /* settings 0: defaults */
 void evkp_ui_start(evkp_ui* ui, int mem, int k);                /* the voice to start on */
+void evkp_ui_battery(evkp_ui* ui, int percent, int raw);        /* (0.9.17) the battery for the top bar: percent 0-100 (-1: none shown), raw: the ADC's reading (FLOW shows it) */
 void evkp_ui_button(evkp_ui* ui, int b, int down);
 void evkp_ui_encoder(evkp_ui* ui, int e, int steps);
 void evkp_ui_key(evkp_ui* ui, int key, int velocity);           /* key 0-26 (F3-G5 at octave 0), velocity 0: up */
