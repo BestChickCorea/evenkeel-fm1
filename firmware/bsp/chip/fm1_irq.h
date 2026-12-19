@@ -102,9 +102,14 @@ static void fm1_irq_mask(uint32_t n) { FM1_ICFG(n) &= ~(1u << ((n & 7u) * 4u)); 
 static void fm1_irq_unmask(uint32_t n) { FM1_ICFG(n) |= 1u << ((n & 7u) * 4u); }
 static inline uint32_t fm1_uptime_ms(void) { return *(volatile uint32_t *)0x10804u / 24000u; }   /* TIMER4, as fm1_fault_c */
 
+/* (Evenkeel FM1 0.9.21) 1 once fm1_irq_enable_all has run: irq_restore (fm1_flash.h) turns interrupts back on only
+ * then, and only if they were on at its irq_save. Its sti had turned them on for good from the first flash read or
+ * chip test at boot, so the audio interrupt rendered while the start-up was still setting things up. */
+static volatile uint32_t fm1_irq_live;
 static void fm1_irq_enable_all(void)
 {
     fm1_icfg_set(fm1_icfg() | 0x100u);
+    fm1_irq_live = 1;
     fm1_irq_on();
 }
 

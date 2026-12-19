@@ -242,6 +242,27 @@ static RAMFN int fl_read_ram(uint32_t off, uint8_t *dst, uint32_t n)   /* 0x0B f
 
 /* ---- XIP side (normal .text) ---- */
 
+#ifdef FM1_IRQ_TARGET
+/* (Evenkeel FM1 0.9.21) interrupts back on only if they were on: before fm1_irq_enable_all, and inside a section that
+ * already turned them off, they stay off (fm1_irq.h's fm1_irq_live) */
+static inline uint32_t irq_save(void)
+{
+    __asm__ volatile("cli" ::: "memory");
+    const uint32_t was = fm1_irq_live;
+    fm1_irq_live = 0;
+    return was;
+}
+static inline void irq_restore(uint32_t f)
+{
+    if (!f) return;
+    fm1_irq_live = 1;
+    __asm__ volatile("csync\n\tsti" ::: "memory");
+}
+#else
+static inline uint32_t irq_save(void) { __asm__ volatile("cli" ::: "memory"); return 0; }
+static inline void irq_restore(uint32_t f) { (void)f; __asm__ volatile("csync\n\tsti" ::: "memory"); }
+#endif
+
 /* Once at boot, before any XIP read of the data region: map the data area
  * as an unencrypted XIP window (as the SDK's IOCTL_SET_VM_INFO does). */
 static void fl_plain_window_init(void)
@@ -250,13 +271,11 @@ static void fl_plain_window_init(void)
     SFCENC_UNENC_L = FL_XIP(0x93000u);            /* 0x0208F000 */
     SFCENC_UNENC_H = 0x07FFFFFFu;
     SFCENC_CON |= 2u;
-    __asm__ volatile("cli" ::: "memory");
+    const uint32_t f = irq_save();
     fl_inval(0x93000u, 0x100000u - 0x93000u);     /* drop any decrypted lines */
-    __asm__ volatile("csync\n\tsti" ::: "memory");
+    irq_restore(f);
 }
 
-static inline uint32_t irq_save(void) { __asm__ volatile("cli" ::: "memory"); return 0; }
-static inline void irq_restore(uint32_t f) { (void)f; __asm__ volatile("csync\n\tsti" ::: "memory"); }
 
 static int fl_erase4k(uint32_t off, uint32_t *took_us)
 {

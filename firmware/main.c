@@ -278,7 +278,11 @@ extern void isr_alnk0(void);
 /* silence before the flash is busy (the DMA keeps playing what's in the buffer) */
 static void audio_quiet(int on)
 {
-    if (on && !muted) { muted = 1; const uint32_t h = audio_halves; while (audio_halves - h < 3u) fm1_wdt_feed(); }
+    if (on && !muted) {
+        muted = 1;
+        /* (0.9.21) its three halves only once the audio interrupt runs: before fm1_irq_enable_all nothing plays yet */
+        if (fm1_irq_live) { const uint32_t h = audio_halves; while (audio_halves - h < 3u) fm1_wdt_feed(); }
+    }
     else if (!on) muted = 0;
 }
 
