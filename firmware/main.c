@@ -17,6 +17,7 @@
 #define FELUCCA_CDC 0
 #define FELUCCA_OTA 1
 #define FELUCCA_USB_HOST 1   /* (0.9.18) GLO USB: Keyboard: a USB-MIDI controller through a powered hub */
+#define FELUCCA_USB_HOST_RAW 0   /* (0.9.19) no raw input ring (256 B of RAM): the keyboard's notes go to the MIDI ring */
 #ifndef EVK_ID
 #define EVK_ID "FM-1_7073"                  /* the identity installers see (== the package's: fm1pkg.py --product) */
 #endif
@@ -868,6 +869,11 @@ static void app_main(void)
         irq_restore(f);
     }
     if (flash_ok) { fl_plain_window_init(); ota_boot_cleanup(); }
+    /* (0.9.19) the codec clocked first, playing zeros (the DMA loops abuf; its interrupt waits for fm1_irq_enable_all):
+       started after the screen and the voices, hundreds of ms later, its first clocks could pop even at MASTER 0
+       (fm1-base 85fb705, fm1-loom#101; the idea from JamesOS) */
+    for (uint32_t i = 0; i < sizeof abuf / 4u; ++i) abuf[i] = 0;
+    fm1_audio_init(abuf, HALF_FRAMES * 2u, isr_alnk0, 3);
     lcd_init();
     lcd_fill(0, 0, 240, 240, 0x0841);
     fm1_lcd_backlight(1);
@@ -890,8 +896,6 @@ static void app_main(void)
 
     fm1_input_init();
     fm1_adc_init();
-    for (uint32_t i = 0; i < sizeof abuf / 4u; ++i) abuf[i] = 0;
-    fm1_audio_init(abuf, HALF_FRAMES * 2u, isr_alnk0, 3);
     usb_start();
     uart_midi_init();                         /* (before TIMER5: PORTH read-modify-write) */
     fm1_timer5_start(isr_timer5, 4);          /* above the audio: the scan and USB nest into the render */
