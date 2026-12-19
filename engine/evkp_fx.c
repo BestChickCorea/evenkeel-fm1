@@ -377,6 +377,9 @@ static void unitClear(evkp_fxunit* u)
     for (int i = 0; i < 6; ++i) bqClear(&u->f[i]);
     if (u->reverb) for (int k = 0; k < 2; ++k) if (u->rv[k].size > 0) fdnClear(&u->rv[k]);
     u->fbL = u->fbR = 0; u->phase = 0;
+    u->lfoS = 0.f; u->lfoC = 1.f;               /* (0.9.20) the LFO at its phase 0 too, not where it was */
+    u->smLvl = -2.f;                            /* (0.9.20) the balance and level taken as they are, not glided to from
+                                                   the last sound's (a reset is a new start: the same sound each time) */
     for (int i = 0; i < 64; ++i) u->hinL[i] = u->hinR[i] = 0;
     for (int i = 0; i < 32; ++i) u->houtL[i] = u->houtR[i] = 0;
     u->hip = u->hop = 0; u->quiet = 0;
@@ -880,6 +883,7 @@ static void unitWork(evkp_fxunit* restrict u, float* restrict L, float* restrict
     const float bal = (float)clampi(u->p.balance, 0, 100) / 100.f;
     const float lvl = powf_((float)clampi(u->p.level, 0, 100) / 100.f, 1.18f);
     /* the balance and level glide to a change; once there (a millionth off) they stay put, not worked out each sample */
+    if (u->smLvl < -1.f) { u->smBal = bal; u->smLvl = lvl; }   /* (after a reset) */
     const int gliding = fabsf_(bal - u->smBal) > 1e-6f || fabsf_(lvl - u->smLvl) > 1e-6f;
     if (!gliding) { u->smBal = bal; u->smLvl = lvl; }
     if (!u->reverb) { u->lfoS = sin2pi(u->phase); u->lfoC = sin2pi(u->phase + 0.25f); }
@@ -954,7 +958,7 @@ void evkp_fx_quality(evkp_fx* fx, int q)
 void evkp_fx_reset(evkp_fx* fx)
 {
     for (int u = 0; u < 2; ++u) { unitClear(&fx->mod[u]); unitClear(&fx->rev[u]); }
-    for (int k = 0; k < 4; ++k) for (int i = 0; i < EVKP_FX_ALIGN; ++i) fx->dry[k].buf[i] = fx->out[k].buf[i] = 0;
+    for (int k = 0; k < 4; ++k) { for (int i = 0; i < EVKP_FX_ALIGN; ++i) fx->dry[k].buf[i] = fx->out[k].buf[i] = 0; fx->dry[k].w = fx->out[k].w = 0; fx->lastLat[k] = 0; }
 }
 
 int evkp_fx_unit_half(const evkp_fx* fx, int k) { return fx->rev[k & 1].p.type ? fx->rev[k & 1].half : 0; }

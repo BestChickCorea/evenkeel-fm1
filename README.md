@@ -144,6 +144,21 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
 
+## 0.9.20: built by an open compiler (19 Dec 2026)
+- **The open toolchain**: the firmware, the app and its update loader, is built by Julius Vitkauskas's
+  [pi32v2-llvm](https://github.com/jvitkauskas/pi32v2-llvm) (release 23.1.8-1, LLVM 23.1.8 at 580601c) instead of
+  JieLi's compiler: no closed tools from source to package. The sound is the same bit for bit; the firmware is 9 KB
+  smaller and the effects run 7-15% faster (sample voices 2-4% slower). JieLi's AC79 SDK's three Apache-2.0 files
+  (the first-stage loader, two config blobs) are still in the package.
+- Build: `firmware/build.py ROM.ekpr P1.img P2.img --keep-split 184426 --version 0.9.20` with pi32v2-llvm's `bin`
+  directory in `--llvm DIR`, `$PI32V2_LLVM` or `~/.pi32v2-llvm/bin` (the release's `pi32v2-llvm-23.1.8-1-linux-x64.tar.xz`,
+  SHA-256 `8d013f7bd8491f7328cb08789554fac22fdd7e6a43b58513aa7281c6c7c9e198`); JieLi's toolchain isn't needed.
+  `--compiler jieli` builds with JieLi's as before. The open build needs `-mllvm -pi32v2-large-program=true` (calls
+  between the RAM and flash code are more than the 4 MiB a short call reaches) and `-fno-unroll-loops` on `evkp.c`
+  (unrolled, its RAM code is 3.7 KB more than the 24 KB it has); `-ffp-contract=off` keeps the floats as JieLi's.
+- The effects start clean after a voice change: their balance and level are the new voice's at once (they glided
+  from the last voice's), and their LFO and output rings restart.
+
 ## 0.9.19: your own waves, one wave list, a newer USB host (19 Dec 2026)
 - **Your own waves**: the installer page swaps the wave ROM for WAV files (`web/installer/wavrom.js`, a port of
   `desktop/PocketRom.cpp`): converted in the browser, sent into the tail's flash (0x93000-0xE0000) with two new
@@ -657,7 +672,7 @@ Evenkeel's files the desktop tools use (core/FmEngine, FmAlgorithms, WmWaves).
   (`web/fm1_app.c`) runs too: the same panel, engine, sequencer and multis on both. Audio in the I2S interrupt (128
   frames at 44.1 kHz), the keys and USB on TIMER5, the panel in the main loop (the screen in 16-row strips, only the
   changed ones sent). Fewer voices when a half buffer takes over 85 % of its time, back up slowly.
-- Build: `firmware/build.py ROM.ekpr P1.img P2.img` (the JieLi Linux toolchain, `-mcpu=r3` for its floating point; the
+- Build: `firmware/build.py ROM.ekpr P1.img P2.img` (pi32v2-llvm since 0.9.20, JieLi's Linux toolchain before; `-mcpu=r3` for its floating point; the
   three AC79 SDK files the package carries) writes `firmware/build/evenkeel-fm1.fwsc` (identity FM-1_7073) and
   `sound-tail.bin`. The app slot holds the code (215 KB), the factory voices and 228 KB of the wave ROM; the other
   245 KB (the tail) goes to flash 0x93000 after the install, sent by the page (until then those waves are silent;

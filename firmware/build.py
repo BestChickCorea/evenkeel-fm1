@@ -47,9 +47,21 @@ def run(*a, quiet=False):
 def cc(*a): return run(TC / "pi32v2" / "bin" / "clang", *a)
 
 
+# (0.9.20) the app built by the open LLVM toolchain (jvitkauskas/pi32v2-llvm: a release's bin directory, --llvm DIR,
+# else $PI32V2_LLVM, else ~/.pi32v2-llvm/bin), the default; --compiler jieli for JieLi's. The update loader is
+# built by it too. LLVM None: JieLi's toolchain throughout. (JieLi's AC79 SDK's three files, Apache-2.0, still make the
+# package: the first-stage loader and two config blobs.)
+LLVM = None
+COMPILER = "?"           # the compiler, as the build prints it
+FP = ["-ffp-contract=off",       # (LLVM: no fused multiply-adds, so the float results stay as JieLi's compiler has them)
+      "-mllvm", "-pi32v2-large-program=true"]   # (calls between the flash and RAM code: call.xl, 6 bytes; the 4-byte call reaches 4 MiB)
+def app_cc(*a): return run(LLVM / "clang", *a) if LLVM else cc(*a)
+def app_cflags(): return CFLAGS + (FP if LLVM else [])
+
+
 def syms(elf):
     out = {}
-    for ln in run(TC / "common" / "bin" / "objdump", "-t", elf).splitlines():
+    for ln in run(LLVM / "llvm-objdump" if LLVM else TC / "common" / "bin" / "objdump", "-t", elf).splitlines():
         p = ln.split()
         if len(p) >= 2 and re.fullmatch(r"[0-9a-f]{8}", p[0]):
             out[p[-1]] = int(p[0], 16)
@@ -201,14 +213,14 @@ def loader_wrap(image):
 def build_loader(out):
     d = out / "loader"; d.mkdir(parents=True, exist_ok=True)
     flags = ["-target", "pi32v2", "-Os", "-ffunction-sections", "-fno-builtin", "-Wall", "-Wno-unused-function", *INC[:2]]
-    cc("-target", "pi32v2", "-c", BSP / "loader" / "crt0_ldr.S", "-o", d / "crt0_ldr.o")
-    cc(*flags, "-c", BSP / "loader" / "loader.c", "-o", d / "loader.o")
+    app_cc("-target", "pi32v2", "-c", BSP / "loader" / "crt0_ldr.S", "-o", d / "crt0_ldr.o")
+    app_cc(*flags, *(FP if LLVM else []), "-c", BSP / "loader" / "loader.c", "-o", d / "loader.o")
     elf = d / "loader.elf"
-    run(TC / "pi32v2" / "bin" / "ld", "--gc-sections", "-e", "_start", "-T", BSP / "loader" / "loader.ld", d / "crt0_ldr.o", d / "loader.o", "-o", elf)
+    run(LLVM / "ld.lld" if LLVM else TC / "pi32v2" / "bin" / "ld", "--gc-sections", "-e", "_start", "-T", BSP / "loader" / "loader.ld", d / "crt0_ldr.o", d / "loader.o", "-o", elf)
     for name, (vma, _, size) in sections(elf).items():
         if size and vma >= 0x02000000:
             raise SystemExit(f"loader: {name} at {vma:#x} is outside RAM")
-    run(TC / "common" / "bin" / "objcopy", "-O", "binary", "-j", ".text", elf, d / "loader.bin")
+    run(LLVM / "llvm-objcopy" if LLVM else TC / "common" / "bin" / "objcopy", "-O", "binary", "-j", ".text", elf, d / "loader.bin")
     image = (d / "loader.bin").read_bytes()
     if not image or len(image) > 0x14000:
         raise SystemExit("loader: image empty or too big")
@@ -225,16 +237,21 @@ def build_app(out, blob, ident, version="0.9.17"):
                                f'\t.incbin "{o / "sound.bin"}"\n')
     objs = []
     for s in ("crt0.S", "fm1_vec.S", "fm1_isr.S", "fm1_cpu1.S"):
-        cc("-target", "pi32v2", "-c", BSP / "chip" / s, "-o", o / (s + ".o")); objs.append(o / (s + ".o"))
-    cc("-target", "pi32v2", "-c", o / "sound.S", "-o", o / "sound.o"); objs.append(o / "sound.o")
+        app_cc("-target", "pi32v2", "-c", BSP / "chip" / s, "-o", o / (s + ".o")); objs.append(o / (s + ".o"))
+    app_cc("-target", "pi32v2", "-c", o / "sound.S", "-o", o / "sound.o"); objs.append(o / "sound.o")
     for f in ENGINE:
-        cc(*CFLAGS, "-O2" if f in FAST else "-Os", "-DEVKP_RAM_WAVES", "-DEVKP_REP=1", PROF, '-DEVKP_HOT=__attribute__((section(".ram_text.evkp")))', *INC, "-c", ROOT / "engine" / f, "-o", o / (f + ".o"))
+        app_cc(*app_cflags(), *(["-fno-unroll-loops"] if LLVM and f == "evkp.c" else []),   # (LLVM: unrolled, evkp.c's RAM code is 3.7 KB more than RAMTEXT has)
+               "-O2" if f in FAST else "-Os", "-DEVKP_RAM_WAVES", "-DEVKP_REP=1", PROF, '-DEVKP_HOT=__attribute__((section(".ram_text.evkp")))', *INC, "-c", ROOT / "engine" / f, "-o", o / (f + ".o"))
         objs.append(o / (f + ".o"))
-    cc(*CFLAGS, "-Os", PROF, "-DEVKP_REP=1", "-DFM1_CPU1=1", "-DFM1_CPU1_FALLBACK=1", *INC, f'-DEVK_ID="{ident}"', "-DEVK_VERSION=" + version.replace(".", ","), "-c", HERE / "main.c", "-o", o / "main.o")
+    app_cc(*app_cflags(), "-Os", PROF, "-DEVKP_REP=1", "-DFM1_CPU1=1", "-DFM1_CPU1_FALLBACK=1", *INC, f'-DEVK_ID="{ident}"', "-DEVK_VERSION=" + version.replace(".", ","), "-c", HERE / "main.c", "-o", o / "main.o")
     objs.append(o / "main.o")
     elf = out / "app.elf"
-    rt = TC / "pi32v2" / "lib" / "r3" / "libcompiler_rt.a"
-    run(TC / "pi32v2" / "bin" / "ld", "--gc-sections", "-e", "_start", "-T", HERE / "app.ld", *objs, rt, "-o", elf)
+    if LLVM:
+        rt = LLVM.parent / "lib" / "clang" / "23" / "lib" / "pi32v2" / "libclang_rt.builtins.a"
+        run(LLVM / "ld.lld", "--gc-sections", "-e", "_start", "-T", HERE / "app.ld", *objs, rt, "-o", elf)
+    else:
+        rt = TC / "pi32v2" / "lib" / "r3" / "libcompiler_rt.a"
+        run(TC / "pi32v2" / "bin" / "ld", "--gc-sections", "-e", "_start", "-T", HERE / "app.ld", *objs, rt, "-o", elf)
     s, sec = syms(elf), sections(elf)
     assert s["_start"] == APP_BASE, hex(s["_start"])
     # the image: each section that loads into XIP, at its load address
@@ -242,7 +259,7 @@ def build_app(out, blob, ident, version="0.9.17"):
     parts = []
     for name in (".text", ".ram_text", ".data", ".evk_sound"):
         if name in sec and sec[name][2]:
-            run(TC / "common" / "bin" / "objcopy", "-O", "binary", "-j", name, elf, o / (name[1:] + ".bin"))
+            run(LLVM / "llvm-objcopy" if LLVM else TC / "common" / "bin" / "objcopy", "-O", "binary", "-j", name, elf, o / (name[1:] + ".bin"))
             parts.append((sec[name][1], (o / (name[1:] + ".bin")).read_bytes(), name))
     for at, part, name in sorted(parts):
         off = at - APP_BASE
@@ -263,9 +280,24 @@ def main():
     ap.add_argument("--version", default="0.9.17", help="the version the FM-1 tells the page (major.minor.patch)")
     ap.add_argument("--keep-split", type=int, default=0, help="split the ROM at this offset (an earlier build's, "
                     "as it printed it: its sound-tail.bin then stays the same)")
+    ap.add_argument("--compiler", choices=("llvm", "jieli"), default="llvm", help="the app's compiler: the open pi32v2-llvm "
+                    "(the default) or JieLi's")
+    ap.add_argument("--llvm", type=Path, help="pi32v2-llvm's bin directory (else $PI32V2_LLVM, else ~/.pi32v2-llvm/bin)")
     a = ap.parse_args()
+    global LLVM, COMPILER
+    if a.compiler == "llvm":
+        LLVM = (a.llvm or Path(os.environ.get("PI32V2_LLVM", Path.home() / ".pi32v2-llvm" / "bin"))).resolve()
+        if not (LLVM / "clang").exists():
+            raise SystemExit(f"build: no pi32v2-llvm in {LLVM} (--llvm, PI32V2_LLVM; or --compiler jieli)")
+        ver = (LLVM.parent / "VERSION").read_text().splitlines() if (LLVM.parent / "VERSION").exists() else []
+        m = re.search(r"clang version (\S+) \(\S+ ([0-9a-f]{7})", " ".join(ver))
+        COMPILER = f"pi32v2-llvm {LLVM.parent.name.replace('pi32v2-llvm-', '').split('-linux')[0].split('-macos')[0]}" + (f" ({m.group(1)}, {m.group(2)})" if m else "")
+    else:
+        COMPILER = f"JieLi clang ({TC.resolve().name})"   # (JIELI_TOOLCHAIN, else ~/.jieli/toolchain; not needed with LLVM)
+    COMPILER = COMPILER[:47]
+    print(f"compiler {COMPILER}")
     out = a.out; out.mkdir(parents=True, exist_ok=True)
-    if not (TC / "pi32v2" / "bin" / "clang").exists():
+    if not LLVM and not (TC / "pi32v2" / "bin" / "clang").exists():
         raise SystemExit(f"build: no JieLi toolchain in {TC} (JIELI_TOOLCHAIN)")
     rom, p1, p2 = a.rom.read_bytes(), a.p1.read_bytes(), a.p2.read_bytes()
     if rom[:4] != b"EKPR":
