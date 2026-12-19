@@ -374,18 +374,20 @@ typedef struct { const uint8_t* e; float rate, root; } romwave;
  * note is nearest, split halfway between them (the lower one on the halfway key), as Evenkeel's zones do. */
 static int romFind(const evkp_synth* s, int number, int key, romwave* w)
 {
-    if (!s->rom || s->romBytes < 12) return 0;
-    const unsigned n = rd16(s->rom + 6);
+    const uint8_t* const tab = s->romSwap ? s->romSwap : s->rom;
+    const uint32_t bytes = s->romSwap ? s->romSwapBytes : s->romBytes;
+    if (!tab || bytes < 12) return 0;
+    const unsigned n = rd16(tab + 6);
     const uint8_t* found = 0;
     for (unsigned k = 0; k < n; ++k) {
-        const uint8_t* e = s->rom + 12 + 24 * k;
-        if ((uint32_t)(12 + 24 * (k + 1)) > s->romBytes) break;
+        const uint8_t* e = tab + 12 + 24 * k;
+        if ((uint32_t)(12 + 24 * (k + 1)) > bytes) break;
         if (e[0] + 1 != number) continue;
         if (found && key <= ((int)found[4] + (int)e[4]) / 2) break;     /* this key belongs to the one before */
         found = e;
     }
     if (!found) return 0;
-    if (!(found[1] & 4) && rd32(found + 18) >= s->romSplit && !s->romTail) return 0;   /* its data hasn't come yet */
+    if (!s->romSwap && !(found[1] & 4) && rd32(found + 18) >= s->romSplit && !s->romTail) return 0;   /* its data hasn't come yet */
     w->e = found; w->rate = (float)rd16(found + 2); w->root = (float)found[4];
     return 1;
 }
@@ -425,7 +427,9 @@ static inline __attribute__((always_inline)) float streamNext(evkp_stream* st)
 static void streamStart(evkp_stream* st, const evkp_synth* s, const romwave* w)
 {
     const uint8_t* e = w->e;
-    { const uint32_t at = rd32(e + 18); st->data = at >= s->romSplit ? s->romTail + (at - s->romSplit) : s->rom + at; }
+    { const uint32_t at = rd32(e + 18);
+      st->data = s->romSwap ? ((at & 0x80000000u) ? s->rom + (at & 0x7FFFFFFFu) : s->romSwap + at)
+               : at >= s->romSplit ? s->romTail + (at - s->romSplit) : s->rom + at; }
     st->samples = rd32(e + 10); st->loopStart = rd32(e + 14);
     st->looped = (int8_t)(e[1] & 1);
     st->loopPred = (int16_t)rd16(e + 6); st->loopIndex = (int8_t)(e[8] > 88 ? 88 : e[8]);
@@ -785,12 +789,18 @@ static void partReset(evkp_part* P)
     P->gain = 1.f; P->staticPan = 9.f;
 }
 void evkp_set_rom_tail(evkp_synth* s, const uint8_t* tail, uint32_t split) { s->romTail = tail; s->romSplit = split; }
+void evkp_set_rom_swap(evkp_synth* s, const uint8_t* swap, uint32_t bytes)
+{
+    if (swap && (bytes < 12 || swap[0] != 'E' || swap[1] != 'K' || swap[2] != 'P' || swap[3] != 'R')) swap = 0;
+    s->romSwap = swap; s->romSwapBytes = swap ? bytes : 0;
+    for (int i = 0; i < EVKP_CYC_SLOTS; ++i) s->cycWave[i] = 0;      /* (the single cycles decoded again from it) */
+}
 void evkp_init(evkp_synth* s, float sr, const uint8_t* rom, uint32_t romBytes)
 {
     if (!tablesReady) { makeTables(); makeDrumShadow(); }
     for (unsigned i = 0; i < sizeof *s; ++i) ((uint8_t*)s)[i] = 0;
     s->sr = sr > 0 ? sr : 44100.f;
-    s->rom = rom; s->romBytes = romBytes; s->romTail = 0; s->romSplit = 0xFFFFFFFFu;
+    s->rom = rom; s->romBytes = romBytes; s->romTail = 0; s->romSplit = 0xFFFFFFFFu; s->romSwap = 0; s->romSwapBytes = 0;
     if (rom && (romBytes < 12 || rom[0] != 'E' || rom[1] != 'K' || rom[2] != 'P' || rom[3] != 'R')) { s->rom = 0; s->romBytes = 0; }
     s->limitFm = EVKP_FM_VOICES; s->limitWm = EVKP_WM_VOICES;
     for (int p = 0; p < EVKP_PARTS; ++p) partReset(&s->parts[p]);

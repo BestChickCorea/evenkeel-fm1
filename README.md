@@ -144,6 +144,21 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
 
+## 0.9.19: your own waves, one wave list, a newer USB host (19 Dec 2026)
+- **Your own waves**: the installer page swaps the wave ROM for WAV files (`web/installer/wavrom.js`, a port of
+  `desktop/PocketRom.cpp`): converted in the browser, sent into the tail's flash (0x93000-0xE0000) with two new
+  commands (0x77 write, 0x78 check and play; `firmware/evk_page.c` has the format: an `EKSW` header, the waves' names,
+  an EKPR). Named files (`026 ….wav`, `c003 ….wav`) take their wave, the others fill from wave 1; unreplaced waves
+  stay built-in (free when in the package: an entry's offset with bit 31 set; copied or shortened when not). Each is
+  set to the level of the built-in wave it replaces; the screen shows your files' names. Back to the built-in waves is
+  Send the sounds. The engine plays a swapped ROM through `evkp_set_rom_swap` (`romSwap`).
+- **One wave list**: the card's 12 drum waves are waves 113-124 after the 112; the Source list has no "Card wave"
+  (the voice data keeps them as the SY77 does, source 1), and drum keys lose their Source.
+- felucca-bsp's USB host (2026-12-17, `usb_host.c` and its headers: a 512 B configuration buffer, hub ports retried as
+  the root port, slow devices reset again, SET_ADDRESS again after a reset); the codec started before the screen (no
+  pop at power-on, fm1-base 85fb705); the effects' setup compiled small (`configure`, 12 KB of program space back).
+- `make_site.py` takes the wave ROM too: `make_site.py PACKAGE.fwsc sound-tail.bin VERSION OUT.html ROM.ekpr`.
+
 ## 0.9.18: TRS MIDI in, a USB keyboard, large type (10 Dec 2026)
 - **TRS MIDI in**, always on: fm1-base's `device/midi_uart.c` (Charles Vestal, MPL-2.0; from Felucca 1.0) as
   `firmware/midi_uart.c`: PH8, UART1 RX at 31250 baud, DMA into a ring, polled from TIMER5 beside `usb_poll`, into
@@ -647,9 +662,9 @@ Evenkeel's files the desktop tools use (core/FmEngine, FmAlgorithms, WmWaves).
   `sound-tail.bin`. The app slot holds the code (215 KB), the factory voices and 228 KB of the wave ROM; the other
   245 KB (the tail) goes to flash 0x93000 after the install, sent by the page (until then those waves are silent;
   the ROM is cut between waves). Internal memory at 0xE5000, settings and patterns at 0xFD000; RAM 403 of 432 KB.
-- The Evenkeel page (`web/installer/`, built by `make_site.py`: one HTML file with the package and the sounds
-  inside): Connect, Install (M-VAVE's update protocol over Web MIDI, as felucca-bsp's `fm1_install.py`), the sounds,
-  Back up and Restore (the emulator's backup format). Chrome or Edge.
+- The Evenkeel page (`web/installer/`, built by `make_site.py`: one HTML file with the package, the sounds and the
+  wave ROM inside): Connect, Install (M-VAVE's update protocol over Web MIDI, as felucca-bsp's `fm1_install.py`), the sounds,
+  Back up and Restore (the emulator's backup format), your own waves (0.9.19). Chrome or Edge.
 - `firmware/tests/fm1sim.c`: an FM-1 simulated on a computer with felucca-bsp's real update entry and loader and
   Evenkeel's transfers; `web/installer/test_install.mjs` installs, sends the sounds, backs up and restores against
   it (the flash after it: the app area exactly the package's, the app decrypting to app.bin, the tail in place, the

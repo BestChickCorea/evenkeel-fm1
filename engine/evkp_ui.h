@@ -42,6 +42,7 @@ typedef struct {
     uint8_t access;                           /* (0.9.18) EVKP_ACCESS_*: the USB port's use, the large view (was a pad byte, 0) */
 } evkp_ui_settings;
 enum { EVKP_ACCESS_USBKEYS = 1, EVKP_ACCESS_BIGVIEW = 2 };
+enum { EVKP_WAVE_NAME = 10 };              /* (0.9.19) a swapped wave's name, 0-padded (not 0-ended when 10 long) */
 
 typedef struct {
     void* user;
@@ -50,6 +51,7 @@ typedef struct {
     uint8_t* images[EVKP_MEMS];
     uint32_t sizes[EVKP_MEMS];
     const uint8_t* rom;                  /* the wave ROM (for the model engines' settings and the wave names' sources) */
+    const char* waveNames;               /* (0.9.19) a swapped ROM's names: 124 x EVKP_WAVE_NAME, "" where the built-in name stays */
     uint32_t romBytes;
     /* play this record (header: the memory it came from, for its pan and micro tunings); full: a new voice, not an
        edit of the one playing (notes off, effects reset) */

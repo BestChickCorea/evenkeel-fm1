@@ -63,6 +63,24 @@ a { color: var(--blu); }
 footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 18px; color: var(--mute); font-size: 13.5px; }
 footer code { font-size: 12px; word-break: break-all; }
 input[type=file] { display: none; }
+/* (0.9.19) your own waves */
+.swap { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 32px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 32px; }
+@media (max-width: 900px) { .swap { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+.swap h2 { font-size: 24px; margin: 0 0 10px; letter-spacing: -.01em; }
+.swap p, .swap li { color: #c8ccd4; font-size: 15px; }
+.swap ul { padding-left: 1.2em; margin: 6px 0; }
+.drop { border: 1px dashed #3a4450; border-radius: 10px; padding: 16px; text-align: center; color: var(--mute); font-size: 14.5px; }
+.drop.over { border-color: var(--pur); color: var(--ink); background: #b084f810; }
+.meter { margin: 14px 0 6px; height: 8px; background: var(--card); border-radius: 4px; overflow: hidden; }
+.meter i { display: block; height: 100%; width: 0; background: var(--pur); transition: width .2s; }
+.meterLab { display: flex; justify-content: space-between; font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.tbl { max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin-top: 12px; }
+.tbl table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.tbl th, .tbl td { text-align: left; padding: 5px 10px; border-bottom: 1px solid #1c242c; white-space: nowrap; }
+.tbl th { position: sticky; top: 0; background: #0f151b; color: var(--mute); font-weight: 600; }
+.tbl td.you { color: var(--pur); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.tbl tr.mine td:first-child { box-shadow: inset 3px 0 var(--pur); }
+.notes { font-size: 13px; color: var(--amb); white-space: pre-line; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -91,6 +109,7 @@ input[type=file] { display: none; }
       <button class="ghost" id="backup" disabled>Back up</button>
       <button class="ghost" id="restore" disabled>Restore</button>
       <button class="ghost" id="rescue" hidden>Rescue mode</button>
+      <button class="ghost" id="builtin" hidden>Back to the built-in waves</button>
       <input type="file" id="restoreFile" accept=".fm1">
     </div>
   </div>
@@ -127,6 +146,52 @@ input[type=file] { display: none; }
   </section>
 </main>
 
+<section class="swap" id="swap">
+  <div>
+    <h2>Your own waves</h2>
+    <p>Swap the FM-1's wave ROM for your own WAV files: they become the waves its sample elements and drum keys play,
+       in place of the built-in ones. The page converts them here, on your computer (nothing is uploaded anywhere),
+       and sends them to the FM-1 like the sounds. <b>Back to the built-in waves</b> puts the original back at any time.
+       Your voices, multis and settings aren't touched.</p>
+    <p><b>What goes where</b></p>
+    <ul>
+      <li>The list has 124 waves: the 112 preset waves, then the 12 drum waves as 113-124.</li>
+      <li>A file named with a wave number goes to that wave: <kbd>026 Strings.wav</kbd> or <kbd>P026 ….wav</kbd> is wave 26,
+          <kbd>c003 ….wav</kbd> is drum wave 3 (wave 115). Evenkeel's sample folders are named this way.</li>
+      <li>Any other file takes the next free wave from the start of the list, in the order of the files' names: ten
+          files fill waves 1-10. Only the waves you give are replaced; the rest stay built-in.</li>
+      <li>Several files for one wave (recorded at different notes, the note in the name: <kbd>026 Strings C3.wav</kbd>):
+          the one nearest the middle of the keyboard is used.</li>
+    </ul>
+    <p><b>The files</b>: WAV, 8, 16, 24 or 32-bit or 32-bit float, any rate, mono or stereo (mixed to mono). A loop in
+       the file (its sampler chunk) makes a looped wave that sustains while a key is held; without one, the file plays
+       once. The note it was recorded at comes from its name, else from the file, else C3. Each wave is set to the level
+       of the built-in wave it replaces.</p>
+    <p><b>The space</b>: about 308 KB for all the waves, packed 4:1. So each wave keeps what it needs most: its attack and
+       a short loop, or the start of a one-shot, at the lowest rate that keeps its sound (up to 22 kHz looped, 32 kHz
+       one-shot). The fewer you send, the more each keeps; a long file is cut and faded. Built-in waves that don't fit
+       beside yours are shortened too.</p>
+    <p><b>Names</b>: the FM-1's screen shows each of your waves by its file's name, without the wave number, the note
+       and ".wav", up to 10 letters: <kbd>026 Warm Pad C3.wav</kbd> shows as <i>Warm Pad</i>. The table shows them as
+       they'll read.</p>
+  </div>
+  <div>
+    <div class="drop" id="drop">Drop WAV files or a folder here, or
+      <div class="btns" style="justify-content:center">
+        <button class="ghost" id="pickFiles">Choose files…</button>
+        <button class="ghost" id="pickFolder">Choose a folder…</button>
+      </div>
+      <input type="file" id="swapFiles" accept=".wav,audio/wav,audio/x-wav" multiple>
+      <input type="file" id="swapFolder" webkitdirectory multiple>
+    </div>
+    <div class="meter"><i id="swapBar"></i></div>
+    <div class="meterLab"><span id="swapUsed">No files chosen</span><span id="swapRoom"></span></div>
+    <div class="notes" id="swapNotes"></div>
+    <div class="tbl" id="swapTbl" hidden><table><thead><tr><th>Wave</th><th>On the FM-1</th><th>Plays</th><th>Kept</th></tr></thead><tbody id="swapRows"></tbody></table></div>
+    <div class="btns"><button class="main" id="swapSend" disabled>Send your waves to the FM-1</button></div>
+  </div>
+</section>
+
 <footer>
   Evenkeel FM1 is free software (AGPL-3.0). Its hardware layer is <a href="https://github.com/hugelton/felucca-bsp">felucca-bsp</a> (MPL-2.0); the package carries three files of JieLi's AC79 SDK (Apache-2.0). The panel's lettering is drawn from the DejaVu fonts (free licence, Bitstream Vera's terms: its text is in the release folder's LICENSES). The sounds are CC0 (Versilian Studios, Karoryfer, FreePats, Adventure Kid Waveforms, Evenkeel's own), with some recordings from the University of Iowa Electronic Music Studios' Musical Instrument Samples (free for any use: LICENSES/UIowa-MIS.txt). Unofficial: not made or endorsed by M-VAVE or Yamaha.<br>
   Package <code>@PRODUCT@</code>, SHA-256 <code>@SHA@</code>
@@ -136,10 +201,12 @@ input[type=file] { display: none; }
 <script type="module">
 @LINK@
 
-const PKG_B64 = "@PKG@", TAIL_B64 = "@TAIL@";
+@WAVROM@
+const PKG_B64 = "@PKG@", TAIL_B64 = "@TAIL@", ROM_B64 = "@ROM@", NAMES = @NAMES@;
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const SPLIT = 184426;          /* (the built-in ROM's first part, as this build's package has it; the FM-1 says it too) */
 const $ = id => document.getElementById(id);
-let access = null, dev = null, busy = false, evk = null;
+let access = null, dev = null, busy = false, evk = null, swapBuilt = null;
 
 function msg(t, bad) { $('msg').textContent = t || ''; $('msg').classList.toggle('bad', !!bad); }
 function step(k, val, frac, state) {
@@ -158,6 +225,8 @@ function buttons() {
   const stuck = isEvk && !evk.flashOk && evk.version === '0.7.4';
   if (stuck) $('install').disabled = true;
   $('rescue').hidden = !(isEvk && !evk.flashOk); $('rescue').disabled = !on;
+  $('builtin').hidden = !(isEvk && evk.swapped); $('builtin').disabled = !on;
+  $('swapSend').disabled = !(isEvk && evk.flashOk && evk.canSwap && swapBuilt);
 }
 /* the processor's load, twice a second while nothing else is going on (0.7.6 and later) */
 let polling = false;
@@ -262,7 +331,7 @@ async function refresh() {
     polling = false;
   }
   step(0, evk ? `Evenkeel ${evk.version}` : dev.id.loader ? 'In update mode' : dev.id.text, 1, 'done');
-  if (evk) step(3, evk.tailOk ? 'All there' : evk.flashOk ? 'Not sent yet' : 'Flash locked', evk.tailOk ? 1 : 0, evk.tailOk ? 'done' : '');
+  if (evk) step(3, evk.swapped ? `Yours (${evk.swappedWaves} waves)` : evk.tailOk ? 'All there' : evk.flashOk ? 'Not sent yet' : 'Flash locked', evk.tailOk ? 1 : 0, evk.tailOk ? 'done' : '');
   buttons();
   flashNote();
 }
@@ -314,6 +383,70 @@ async function sendSounds() {
   busy = false; await refresh();
 }
 $('sounds').onclick = sendSounds;
+$('builtin').onclick = () => { if (confirm('Put the built-in waves back in place of yours?')) sendSounds(); };
+
+/* (0.9.19) your own waves: chosen, converted here, sent */
+async function readEntry(entry, out) {
+  if (entry.isFile) { const f = await new Promise((res, rej) => entry.file(res, rej)); out.push(f); return; }
+  if (entry.isDirectory) {
+    const r = entry.createReader();
+    for (;;) { const batch = await new Promise((res, rej) => r.readEntries(res, rej)); if (!batch.length) break; for (const e of batch) await readEntry(e, out); }
+  }
+}
+async function takeFiles(list) {
+  const files = [...list].filter(f => /\.wav$/i.test(f.name));
+  swapBuilt = null; buttons();
+  $('swapNotes').textContent = ''; $('swapTbl').hidden = true;
+  if (!files.length) { $('swapUsed').textContent = 'No WAV files there'; return; }
+  try {
+    $('swapUsed').textContent = `Reading ${files.length} files…`;
+    const read = [];
+    for (const f of files) read.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+    const a = WR.assign(read);
+    if (!a.slots.size) throw new Error('None of the files could be read.');
+    const r = await WR.build(a.slots, b64(ROM_B64), evk && evk.split ? evk.split : SPLIT, NAMES,
+      f => { $('swapUsed').textContent = `Converting… ${Math.round(f * 100)}%`; $('swapBar').style.width = Math.round(f * 100) + '%'; });
+    swapBuilt = r; r.names = WR.waveNames(a.slots);
+    $('swapBar').style.width = Math.round(100 * r.used / r.room) + '%';
+    $('swapUsed').textContent = `${r.replaced} of 124 waves yours · ${Math.round(r.used / 1024)} KB`;
+    $('swapRoom').textContent = `of ${Math.round(r.room / 1024)} KB`;
+    $('swapNotes').textContent = a.notes.join('\n');
+    $('swapRows').replaceChildren(...r.report.map(x => {
+      const tr = document.createElement('tr'); if (x.from) tr.className = 'mine';
+      const td = (t, c) => { const d = document.createElement('td'); d.textContent = t; if (c) d.className = c; return d; };
+      tr.append(td(String(x.wave)), td(r.names.get(x.wave) || x.name), x.from ? td(x.from, 'you') : td(x.kind === 'model' ? 'built-in (a model engine)' : 'built-in'),
+        td(x.kind === 'model' ? '' : `${x.seconds.toFixed(2)} s${x.from ? ` · ${(x.rate / 1000).toFixed(1)} kHz · ${x.kind}` : ''}`));
+      return tr;
+    }));
+    $('swapTbl').hidden = false;
+    if (!dev || !evk) msg('Converted. Connect the FM-1 to send them.');
+    else if (!evk.canSwap) msg(`Converted. The FM-1 runs Evenkeel ${evk.version}: install this version first, then send them.`);
+  } catch (e) { $('swapUsed').textContent = 'Not converted'; $('swapNotes').textContent = e.message; swapBuilt = null; }
+  buttons();
+}
+$('pickFiles').onclick = () => $('swapFiles').click();
+$('pickFolder').onclick = () => $('swapFolder').click();
+$('swapFiles').onchange = () => { takeFiles($('swapFiles').files); $('swapFiles').value = ''; };
+$('swapFolder').onchange = () => { takeFiles($('swapFolder').files); $('swapFolder').value = ''; };
+$('drop').ondragover = e => { e.preventDefault(); $('drop').classList.add('over'); };
+$('drop').ondragleave = () => $('drop').classList.remove('over');
+$('drop').ondrop = async e => {
+  e.preventDefault(); $('drop').classList.remove('over');
+  const out = [];
+  for (const it of e.dataTransfer.items) { const en = it.webkitGetAsEntry && it.webkitGetAsEntry(); if (en) await readEntry(en, out); else if (it.getAsFile()) out.push(it.getAsFile()); }
+  takeFiles(out);
+};
+$('swapSend').onclick = async () => {
+  if (!swapBuilt || !dev) return;
+  busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons(); msg('Sending your waves: keep the FM-1 plugged in.');
+  try {
+    if (swapBuilt.split !== evk.split) throw new Error('These waves were converted for another build of Evenkeel FM1: choose the files again.');
+    const head = b64(ROM_B64).subarray(0, evk.split);
+    await sendSwap(dev.link, WR.image(swapBuilt.ekpr, swapBuilt.replaced, crc32(head), swapBuilt.names), f => step(3, `${Math.round(f * 100)}%`, f, 'live'));
+    msg('Done. The FM-1 plays your waves.');
+  } catch (e) { msg(e.message, true); }
+  busy = false; await refresh();
+};
 $('rescue').onclick = () => {
   if (!dev || !confirm('Put the FM-1 into its rescue mode? It disconnects and waits for a rescue tool, then restarts as it is.')) return;
   enterRescue(dev.link);

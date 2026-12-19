@@ -531,6 +531,22 @@ static void page_tail(int on)
     if (on) evkp_ui_message(&fm1.ui, "Sounds complete", "every wave plays", 1500);
 }
 static int page_tail_check(void) { return tail_check(); }
+/* (0.9.19) a swapped wave ROM: its EKPR after the header at the tail's flash; the built-in ROM's first part (in the
+   package) checked once, since the swapped ROM's entries may play from it */
+static void page_swap(int on)
+{
+    const uint8_t* t = (const uint8_t*)FM1_XIP(TAIL_AT);
+    const uint32_t names = (uint32_t)(t[20] | t[21] << 8);
+    evkp_fm1_rom_swap(&fm1, on ? t + 32 + names : 0, on ? (uint32_t)(t[8] | t[9] << 8 | t[10] << 16 | (uint32_t)t[11] << 24) : 0u,
+                      on && names ? (const char*)(t + 32) : 0);
+    if (on) evkp_ui_message(&fm1.ui, "Your wave ROM", "plays", 1500);
+}
+static uint32_t head_crc(void)
+{
+    static uint32_t c; static uint8_t done;
+    if (!done) { c = crc32((const uint8_t*)SOUND(evk_sound.rom), evk_sound.romSplit, 0); done = 1; }
+    return c;
+}
 static void page_lock(int on) { audio_lock(on); }
 static void page_commit(void)
 {
@@ -752,6 +768,8 @@ static void page_load(uint8_t* b)
 #define PAGE_SPLIT evk_sound.romSplit
 #define PAGE_TAIL_LEN evk_sound.tailLen
 #define PAGE_TAIL_CRC evk_sound.tailCrc
+#define PAGE_TAIL_PTR FM1_XIP(TAIL_AT)
+#define PAGE_HEAD_CRC head_crc()
 #include "evk_page.c"
 
 /* ---------------------------------------------------------------- the load test, at start */
@@ -887,6 +905,15 @@ static void app_main(void)
     const int kept = load_state();
     tail_ok = (uint8_t)tail_check();
     if (tail_ok && evk_sound.tailLen) evkp_set_rom_tail(&fm1.synth, (const uint8_t*)FM1_XIP(TAIL_AT), evk_sound.romSplit);
+    else if (flash_ok && swap_valid((const uint8_t*)FM1_XIP(TAIL_AT), head_crc())) {
+        /* (0.9.19) a swapped wave ROM in the tail's flash */
+        const uint8_t* t = (const uint8_t*)FM1_XIP(TAIL_AT);
+        const uint32_t names = (uint32_t)(t[20] | t[21] << 8);
+        evkp_set_rom_swap(&fm1.synth, t + 32 + names, (uint32_t)(t[8] | t[9] << 8 | t[10] << 16 | (uint32_t)t[11] << 24));
+        fm1.ui.h.rom = fm1.synth.romSwap; fm1.ui.h.romBytes = fm1.synth.romSwapBytes;
+        fm1.ui.h.waveNames = names ? (const char*)(t + 32) : 0;
+        page_swapped = 1; tail_ok = 1;
+    }
     evkp_fm1_start(&fm1, kept ? (fm1.ui.set.lastMem % 3u) * 64 + (fm1.ui.set.lastK & 63u) : 64);
     /* the second core: at power-on, before the audio and the timers (the start that works) */
     fm1_cpu1_bar_build(0x00080000u);                /* a new build may try two cores again after a bar */
@@ -946,7 +973,7 @@ static void app_main(void)
         if (usb.uboot_req) { usb_detach(); fm1_enter_uboot(); }
         /* the installer's handshake, and the page's transfers in the same framing */
         const uint32_t d = ota_service();
-        if (d >= 7u && ota_dec[2] >= 0x70u && ota_dec[2] <= 0x76u) page_service(d);
+        if (d >= 7u && ota_dec[2] >= 0x70u && ota_dec[2] <= 0x78u) page_service(d);
         if (usb.ota_req) {
             usb.ota_req = 0;
             /* not tied to the flash check: an update must stay possible (its own writes report their failures) */

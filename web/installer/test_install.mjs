@@ -3,15 +3,21 @@
 // update entry and loader, Evenkeel's transfers, a flash in memory):
 //   node test_install.mjs SIM PACKAGE.fwsc sound-tail.bin FLASH_START.bin FLASH_END.bin
 // installs the package, sends the tail, backs up, restores, and leaves the flash in FLASH_END.bin to be checked.
+// With ROM.ekpr and WAV_DIR after them (0.9.19): converts the WAV files to a swapped wave ROM and sends it, checks
+// the FM-1 plays it, then sends the built-in sounds back.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import * as L from './fm1link.js';
+import * as W from './wavrom.js';
+import { readdirSync, writeFileSync } from 'node:fs';
 
-const [sim, pkgF, tailF, flashIn, flashOut] = process.argv.slice(2);
+const [sim, pkgF, tailF, flashIn, flashOut, romF, wavDir] = process.argv.slice(2);
+const SPLIT = 184426, rom = romF ? new Uint8Array(readFileSync(romF)) : null;
 const pkg = new Uint8Array(readFileSync(pkgF)), tail = new Uint8Array(readFileSync(tailF));
 Object.assign(L.DELAY, { start: 20, loader: 20, reboot: 20, hs: 300, idleCheck: 3000, idleWrite: 5000, waitLoader: 3000, waitReboot: 3000, reply: 3000 });
 
-const p = spawn(sim, [flashIn, String(tail.length), String(L.crc32(tail)), flashOut], { stdio: ['pipe', 'pipe', 'inherit'] });
+const env = { ...process.env, FM1SIM_SPLIT: String(SPLIT), FM1SIM_HEADCRC: rom ? String(L.crc32(rom.subarray(0, SPLIT))) : '0' };
+const p = spawn(sim, [flashIn, String(tail.length), String(L.crc32(tail)), flashOut], { stdio: ['pipe', 'pipe', 'inherit'], env });
 const queue = [], waiters = [];
 let buf = '';
 p.stdout.on('data', d => {
@@ -63,6 +69,26 @@ b.internal[5] = 0x55;
 await L.restore(link, b);
 const b2 = await L.backup(link);
 ok(b2.internal[5] === 0x55, 'restore');
+if (rom && wavDir) {
+  const files = readdirSync(wavDir).map(n => ({ name: n, bytes: new Uint8Array(readFileSync(wavDir + '/' + n)) }));
+  const a = W.assign(files), r = await W.build(a.slots, rom, (await L.info(link)).split);
+  ok(r.used <= r.room && r.replaced === a.slots.size, `your waves converted: ${r.replaced} waves, ${r.used} of ${r.room} B`);
+  const names = W.waveNames(a.slots);
+  const img = W.image(r.ekpr, r.replaced, L.crc32(rom.subarray(0, SPLIT)), names);
+  ok(names.get(1) === 'my sound 0' && names.get(114) === 'snare' && img[32 + 10 * 113] === 0x73, `names: ${names.get(1)}, ${names.get(114)}`);
+  await L.sendSwap(link, img);
+  i = await L.info(link);
+  ok(i.swapped && i.swappedWaves === r.replaced && i.tailOk, `your waves sent: plays them ${i.swapped}, ${i.swappedWaves} waves`);
+  const bad = Uint8Array.from(img); bad[40] ^= 1;
+  let refused = false;
+  try { await L.sendSwap(link, bad); } catch (e) { refused = true; }
+  i = await L.info(link);
+  ok(refused && !i.swapped && !i.tailOk, 'a damaged swapped ROM: turned down, nothing plays from the tail');
+  await L.sendSwap(link, img);
+  await L.sendTail(link, tail);
+  i = await L.info(link);
+  ok(!i.swapped && i.tailOk, 'back to the built-in waves');
+}
 p.stdin.end();
 await new Promise(r => p.on('close', r));
 console.log(failed ? `${failed} FAILED` : 'all ok');

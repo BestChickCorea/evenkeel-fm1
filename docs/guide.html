@@ -64,7 +64,7 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 18px;
 <body>
 <div class="wrap">
 
-<span class="chip">EVENKEEL FM1 0.9.18</span>
+<span class="chip">EVENKEEL FM1 0.9.19</span>
 <h1>Quick start and guide</h1>
 <p class="lede">Evenkeel FM1 turns the M-VAVE FM-1 into a six-operator FM and sample synth: voices of up to four elements,
 sixteen-part multis, effects, model synths, filter and mix pages and a hold, all on the FM-1's own keys, knobs and
@@ -195,7 +195,7 @@ You can always go back to stock: see <a href="#troubleshooting">If something goe
 </ul>
 <h3>A sample element</h3>
 <ul>
-  <li><b>Source:</b> a wave from the ROM, a drum-card wave, the FM element's sound, a single cycle, or a model engine.
+  <li><b>Source:</b> a wave (1-124: the 112 preset waves, then the 12 drum waves), the FM element's sound, a single cycle, or a model engine.
     <span class="btn">ALGORITHM</span> steps through the waves.</li>
   <li><b>Character:</b> drive and bit crush, and what the FM element hears of this element (raw, after drive, after the filter).</li>
   <li>A <b>model engine</b> gets its own pages: a ready-made setting to start from, then the engine's knobs (for
@@ -382,6 +382,21 @@ browser goes onto the FM-1, and the other way round.</p>
   <li><b>Restore:</b> <b>Connect FM-1</b>, then <b>Restore</b> and choose the file.</li>
   <li><b>Update:</b> open the newer installer page and install as the first time. Your voices and settings stay.</li>
   <li>Evenkeel FM1 doesn't read other FM-1 firmwares' projects, patterns or samples.</li>
+</ul>
+
+<!-- ============================================================ your waves -->
+<h2 id="waves"><span class="k" style="background:var(--pur)"></span>Your own waves</h2>
+<p>The <a href="./">installer page</a> can swap the FM-1's wave ROM for your own WAV files (Evenkeel FM1 0.9.19 or later):</p>
+<ul>
+  <li>In <b>Your own waves</b>, choose files or a folder (or drop them). The page converts them on your computer and
+    shows what each wave will be; <b>Send your waves to the FM-1</b> puts them on. Nothing is uploaded anywhere.</li>
+  <li>A file named with a wave number takes that wave (<code>026 Strings.wav</code>, <code>c003 Snare.wav</code> for drum
+    wave 3); any other file takes the next free wave from 1 up. Waves you don't give stay built-in.</li>
+  <li>The screen shows your waves by their files' names (up to 10 letters, without the number, the note and ".wav").</li>
+  <li>All the waves share about 306 KB, packed 4:1: each keeps its attack and a short loop (a file with a loop in it),
+    or the start of a one-shot. The fewer you send, the more each keeps.</li>
+  <li><b>Back to the built-in waves</b> (on the page, when the FM-1 plays yours) puts the original wave ROM back. Your
+    voices and settings aren't touched either way. Installing an update keeps your waves.</li>
 </ul>
 
 <!-- ============================================================ troubleshooting -->

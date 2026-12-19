@@ -275,6 +275,10 @@ typedef struct evkp_synth_ {
     uint32_t romBytes;
     const uint8_t* romTail;                     /* the ROM's sample data from romSplit on (the device: in another flash region) */
     uint32_t romSplit;
+    /* (0.9.19) a swapped wave ROM: an EKPR of its own (table and data); an entry's offset with bit 31 set is data in
+       the built-in ROM (rom + offset), else in the swapped one. 0: the built-in ROM plays */
+    const uint8_t* romSwap;
+    uint32_t romSwapBytes;
     int limitFm, limitWm;                      /* 1..16 each; the SY77's are 16 and 16 */
     int8_t savings;                             /* skip silent operators, open filters, faded tails (default on) */
     int8_t fmBlock;                             /* FM elements an operator at a time where the wiring allows (default on) */
@@ -306,6 +310,7 @@ void evkp_init(evkp_synth* s, float sr, const uint8_t* rom, uint32_t romBytes);
 /* The ROM in two parts (the device keeps them in two flash regions): sample data at offsets from split on is at
  * tail + (offset - split); tail 0: those waves are missing (silent) until it comes. No wave crosses the split. */
 void evkp_set_rom_tail(evkp_synth* s, const uint8_t* tail, uint32_t split);
+void evkp_set_rom_swap(evkp_synth* s, const uint8_t* swap, uint32_t bytes);   /* (0.9.19) 0: back to the built-in ROM */
 void evkp_set_voice(evkp_synth* s, const evkp_voice* v);     /* voice mode with this voice (kept alive by the caller) */
 /* Multi mode: 16 parts, part n on MIDI channel n (0-15), sharing the element voices. voices: the bank the multi's
  * voice numbers point into (count of them); kept alive by the caller. Stops all notes. */

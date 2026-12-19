@@ -92,6 +92,8 @@ static uint8_t* page_space(int s, uint32_t* len)
 static int page_sector(uint32_t at, const uint8_t* buf) { ota_erase(at); return ota_prog(at, buf, 0x1000); }
 static void page_tail(int on) { fprintf(stderr, "sim: the tail %s\n", on ? "plays" : "is off"); }
 static int page_tail_check(void) { return crc32(flash + TAIL_AT, tail_len, 0) == tail_crc; }
+static uint32_t sim_head_crc;                     /* FM1SIM_HEADCRC: the built-in ROM's first part's CRC32 (0.9.19) */
+static void page_swap(int on) { fprintf(stderr, "sim: the swapped wave ROM %s\n", on ? "plays" : "is off"); }
 static void page_lock(int on) { (void)on; }
 static int commits;
 static void page_commit(void) { commits++; fprintf(stderr, "sim: commit (internal crc %08x)\n", crc32(internal, sizeof internal, 0)); }
@@ -99,11 +101,14 @@ static int sim_flash_ok = 1;                      /* FM1SIM_NOFLASH=1: as an FM-
 #define PAGE_FLASH_OK sim_flash_ok
 #define PAGE_FLASH_ID 0x856014u
 #define PAGE_FLASH_MODE 0u
-#define PAGE_SPLIT 0u
+static uint32_t sim_split;                        /* FM1SIM_SPLIT: the built-in ROM's first part (0.9.19) */
+#define PAGE_SPLIT sim_split
 static void sim_load(uint8_t* b) { b[0] = 41; b[1] = 77; b[2] = 16; b[3] = 16; b[4] = 2; b[5] = 3; b[6] = 0; b[7] = (uint8_t)sim_flash_ok; b[8] = 9; b[9] = 30; b[10] = 45; b[11] = 110; b[12] = 220; b[13] = 0x55; b[14] = 1; b[15] = 0xF2; }
 #define PAGE_LOAD sim_load
 #define PAGE_TAIL_LEN tail_len
 #define PAGE_TAIL_CRC tail_crc
+#define PAGE_TAIL_PTR (flash + TAIL_AT)
+#define PAGE_HEAD_CRC sim_head_crc
 #include "../evk_page.c"
 
 int main(int argc, char** argv)
@@ -115,14 +120,17 @@ int main(int argc, char** argv)
     if (fread(flash, 1, sizeof flash, f) == 0) { fclose(f); return 2; }
     fclose(f);
     if (getenv("FM1SIM_NOFLASH")) sim_flash_ok = 0;
+    if (getenv("FM1SIM_SPLIT")) sim_split = (uint32_t)strtoul(getenv("FM1SIM_SPLIT"), 0, 0);
+    if (getenv("FM1SIM_HEADCRC")) sim_head_crc = (uint32_t)strtoul(getenv("FM1SIM_HEADCRC"), 0, 0);
     tail_len = (uint32_t)strtoul(argv[2], 0, 0); tail_crc = (uint32_t)strtoul(argv[3], 0, 0);
     for (uint32_t i = 0; i < sizeof internal; ++i) internal[i] = (uint8_t)(i * 7u);
     tail_ok = (uint8_t)page_tail_check();
+    if (!tail_ok && swap_valid(flash + TAIL_AT, sim_head_crc)) { page_swapped = 1; tail_ok = 1; }
     while (!eof) {
         ota_idle();
         if (mode == 0) {
             const uint32_t d = ota_service();
-            if (d >= 7u && ota_dec[2] >= 0x70u && ota_dec[2] <= 0x76u) page_service(d);
+            if (d >= 7u && ota_dec[2] >= 0x70u && ota_dec[2] <= 0x78u) page_service(d);
             if (upgrade_req) { upgrade_req = 0; ota_session(); }
         } else {
             /* the loader answers as ota-FM-1_900 */

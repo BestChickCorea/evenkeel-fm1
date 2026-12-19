@@ -134,6 +134,18 @@ void evkp_fm1_init(evkp_fm1* f, float sr, const uint8_t* rom, uint32_t romBytes,
     f->settings = f->ui.set;
 }
 void evkp_fm1_rom_tail(evkp_fm1* f, const uint8_t* tail, uint32_t split) { lock(f, 1); evkp_set_rom_tail(&f->synth, tail, split); lock(f, 0); }
+/* (0.9.19) a swapped wave ROM (0: the built-in one again): what plays stops first, since its waves are going */
+void evkp_fm1_rom_swap(evkp_fm1* f, const uint8_t* swap, uint32_t bytes, const char* names)
+{
+    lock(f, 1);
+    evkp_all_off(&f->synth);
+    evkp_set_rom_swap(&f->synth, swap, bytes);
+    f->ui.h.rom = f->synth.romSwap ? f->synth.romSwap : f->synth.rom;
+    f->ui.h.romBytes = f->synth.romSwap ? f->synth.romSwapBytes : f->synth.romBytes;
+    f->ui.h.waveNames = f->synth.romSwap ? names : 0;
+    f->ui.dirty = 1;
+    lock(f, 0);
+}
 void evkp_fm1_settings(evkp_fm1* f, const evkp_ui_settings* given)
 {
     evkp_ui_settings m = *given;

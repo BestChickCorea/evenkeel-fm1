@@ -66,7 +66,9 @@ static const char* const kOffOn[2] = {"Off", "On"};
 static const char* const kPorta[2] = {"Fingered", "Full time"};
 static const char* const kFreq[2] = {"Normal (follows keys)", "Fixed"};
 static const char* const kEgMode[2] = {"Attack (starts at 0)", "Hold (starts at maximum)"};
-static const char* const kWmSources[5] = {"Wave", "Card wave", "FM element", "Single cycle", "Model engine"};
+/* (0.9.19) one wave list: the card's 12 drum waves are waves 113-124 after the 112 (source 1 in the voice data, as
+   the SY77 keeps them; the Source list steps over it) */
+static const char* const kWmSources[5] = {"Wave", "Wave", "FM element", "Single cycle", "Model engine"};
 static const char* const kCrush[8] = {"Off", "12 bits", "10 bits", "8 bits", "6 bits", "5 bits", "4 bits", "3 bits"};
 static const char* const kTap[3] = {"Raw wave", "+ drive", "+ filter"};
 static const char* const kLfoWave[6] = {"Triangle", "Saw down", "Saw up", "Square", "Sine", "Sample & hold"};
@@ -108,7 +110,6 @@ static const char* const kObjects[8] = {"Marimba bar", "Free bar", "Bell", "Glas
 static const char* const kShapes[6] = {"Pluck", "Hammer", "Sine", "Saw", "Square", "Noise"};
 static const char* const kPaths[4] = {"Round", "Skip 3", "Skip 5", "Skip 7"};
 static const char* const kFormantVoice[4] = {"Bass", "Tenor", "Alto", "Soprano"};
-static const char* const kDrumSource[2] = {"Wave", "Card wave"};
 static const char* const kModelTitle[8] = {"Plucked string", "Tonewheel organ", "Struck modes", "Scanned string", "Formant voice",
     "Analog", "Wave morph", "Synth drum"};
 static const char* const kWaves[112] = {"Piano", "Trumpet", "MuteTp", "Horn", "Flugel", "Trombone", "Brass", "Flute", "Clarinet",
@@ -123,6 +124,14 @@ static const char* const kWaves[112] = {"Piano", "Trumpet", "MuteTp", "Horn", "F
     "Tom 2", "HH closed", "HH open", "Crash", "Ride", "Claps", "Cowbell", "Tambrn", "Shaker", "Analg Perc"};
 static const char* const kCard[12] = {"Kick", "SD 1 Dry", "SD 1 Rim", "SD 2", "SD 3", "HH Light", "HH Mid", "HH Heavy", "HH Open",
                                       "HH Pedal", "Card 11", "Card 12"};
+/* (0.9.19) wave v (0-123: 112 preset waves, then the 12 drum waves): its name, a swapped ROM's where it gives one */
+static const char* waveName(const evkp_ui* ui, int v, char* buf)
+{
+    v = clampi(v, 0, 123);
+    const char* n = ui->h.waveNames ? ui->h.waveNames + EVKP_WAVE_NAME * v : 0;
+    if (n && n[0]) { int k = 0; while (k < EVKP_WAVE_NAME && n[k]) { buf[k] = n[k]; ++k; } buf[k] = 0; return buf; }
+    return v >= 112 ? kCard[v - 112] : kWaves[v];
+}
 static const char* const kCycles[32] = {"GapSaw", "VGame", "Overtone", "OscChip", "FM Synth", "HumanVoice", "Blended", "Stereo",
     "Granular", "E.Organ", "E.Bass Cyc", "Snippet", "Symmetric", "Sax Cycle", "Clav Cycle", "Distorted", "Sine 5bit", "CelloCycle",
     "Raw", "VG Square", "C604", "Linear", "PianoCycle", "HandDrawn", "Gtr Cycle", "EP Cycle", "D.Bass Cyc", "PluckAlgo",
@@ -211,7 +220,7 @@ static const prm kMixPan[4] = MIX4("Element", 7, E_RAW, F_PAN, 0, 95);
 static const prm kMixPartVol[16] = PART16(3, F_NUM, 0, 127);
 static const prm kMixPartPan[16] = PART16(6, F_MPAN, 0, 63);
 /* a sample element (from its start) */
-static const prm kWmSource[] = {PL("Source", 0, kWmSources, 5), P("Wave", 1, E_RAW, F_WAVE, 0, 111), PB("Frequency", 2, 0, 1, kFreq, 2),
+static const prm kWmSource[] = {PL("Source", 0, kWmSources, 5), P("Wave", 1, E_RAW, F_WAVE, 0, 123), PB("Frequency", 2, 0, 1, kFreq, 2),
     P("Fixed note", 3, E_RAW, F_NOTE, 0, 127), P("Fine", 4, E_B64, F_SGN, -64, 63)};
 static const prm kCharacter[] = {P("Drive", 14, E_RAW, F_DRIVE, 0, 127), PB("Crush", 15, 0, 3, kCrush, 8), PB("FM hears", 15, 4, 2, kTap, 3)};
 static const prm kWmEg[] = {PB("Mode", 79, 0, 1, kEgMode, 2), P("Rate 1 / hold", 80, E_RAW, F_NUM, 0, 63), P("Rate 2", 81, E_RAW, F_NUM, 0, 63),
@@ -283,8 +292,8 @@ static const prm kOpOut[] = {P("Output level", 27, E_RAW, F_NUM, 0, 127), PL("Co
 static const prm kOpSens[] = {P("Velocity", 17, E_SM3, F_SGN, -7, 7), PB("Rate velocity", 36, 0, 1, kOffOn, 2),
     P("AMod sens", 16, E_RAW, F_NUM, 0, 7), PBN("PMod sens", 24, 2, 3, F_NUM, 0, 7), PB("Pitch EG", 24, 1, 1, kOffOn, 2)};
 /* drum keys (66 + 7k) */
-static const prm kDrum[] = {{"Key", S_SPEC, E_RAW, F_NOTE, 0, 0, 1, SP_DRUMKEY, 36, 96, 0}, PL("Source", 1, kDrumSource, 2),
-    P("Wave", 2, E_RAW, F_WAVE, 0, 111), P("Level", 3, E_RAW, F_NUM, 0, 127), P("Fine", 4, E_B64, F_SGN, -64, 63),
+static const prm kDrum[] = {{"Key", S_SPEC, E_RAW, F_NOTE, 0, 0, 1, SP_DRUMKEY, 36, 96, 0}, 
+    P("Wave", 2, E_RAW, F_WAVE, 0, 123), P("Level", 3, E_RAW, F_NUM, 0, 127), P("Fine", 4, E_B64, F_SGN, -64, 63),
     P("Note shift", 5, E_B64, F_SGN, -64, 63), P("Pan", 6, E_B31, F_SGN, -31, 31), PB("Alternate", 0, 6, 1, kOffOn, 2),
     PB("Output 1", 0, 0, 1, kOffOn, 2), PB("Output 2", 0, 1, 1, kOffOn, 2)};
 /* the effects (record byte 11 on) */
@@ -732,7 +741,7 @@ static int itemRange(const evkp_ui* ui, const item* it, int* lo)
     const prm* p = it->p;
     *lo = p->lo;
     switch (p->fmt) {
-        case F_WAVE: { const int src = baseOf(ui, it)[it->at - 1]; return src == 0 ? 111 : src == 1 ? 11 : src == 2 ? 0 : src == 4 ? NMODELS - 1 : 31; }
+        case F_WAVE: { const int src = baseOf(ui, it)[it->at - 1]; return src <= 1 ? 123 : src == 2 ? 0 : src == 4 ? NMODELS - 1 : 31; }
         case F_FXP: { const char* n; return fxMax(fxKind(baseOf(ui, it), it->at, &n)); }
         case F_COARSE: return (baseOf(ui, it)[it->at - 13] & 1) ? 4 : 31;
         default: break;
@@ -774,6 +783,7 @@ static int special(const evkp_ui* ui, int id)
 static int getValue(const evkp_ui* ui, const item* it)
 {
     if (it->p->src == S_SPEC) return special(ui, it->p->off);
+    if (it->p->fmt == F_WAVE && baseOf(ui, it)[it->at - 1] == 1) return 112 + clampi(baseOf(ui, it)[it->at], 0, 11);   /* a card wave: 113-124 */
     return decode(it->p, rawGet(ui, it));
 }
 
@@ -826,6 +836,20 @@ static void turn(evkp_ui* ui, const item* it, int steps)
     if (p->fmt == F_SHARE && steps && nv == v) nv = clampi(v + steps, lo, hi);
     if (nv == v) return;
     if (p->src == S_SPEC) { setSpecial(ui, p->off, nv); ui->dirty = 1; return; }
+    if (p->src == S_REC && p->list == kWmSources) {
+        /* the Source list without the card: Wave (0, or 1 for a card wave), FM element, Single cycle, Model engine */
+        const int ord = v <= 1 ? 0 : v - 1, no = clampi(ord + (steps > 0 ? 1 : -1), 0, 3);
+        if (no == ord) return;
+        nv = no == 0 ? 0 : no + 1;
+    }
+    if (p->fmt == F_WAVE) {
+        uint8_t* m = memOf(ui, it);
+        if (m && m[it->at - 1] <= 1) {              /* waves 1-112 are source 0, 113-124 the card's (source 1) */
+            m[it->at - 1] = (uint8_t)(nv >= 112); m[it->at] = (uint8_t)(nv >= 112 ? nv - 112 : nv);
+            ui->edited = 1; changed(ui, 0); ui->dirty = 1;
+            return;
+        }
+    }
     if (p->src == S_MODEL) modelOwn(ui);
     uint8_t* mem = p->src == S_MODEL ? ui->rec + EVKP_MODEL_AT + 16 * modelElement(ui) + 2 : memOf(ui, it);
     if (!mem) return;
@@ -935,7 +959,8 @@ static void valueText(const evkp_ui* ui, const item* it, char* o)
         case F_WAVE: {
             const int src = baseOf(ui, it)[it->at - 1];
             if (src == 2) { put(o, "-"); return; }
-            const char* name = src == 1 ? kCard[clampi(v, 0, 11)] : src == 3 ? kCycles[clampi(v, 0, 31)] : src == 4 ? kModels[clampi(v, 0, NMODELS - 1)] : kWaves[clampi(v, 0, 111)];
+            char nb[EVKP_WAVE_NAME + 1];
+            const char* name = src <= 1 ? waveName(ui, v, nb) : src == 3 ? kCycles[clampi(v, 0, 31)] : kModels[clampi(v, 0, NMODELS - 1)];
             o = putd(o, v + 1); o = put(o, " "); put(o, name); return;
         }
         case F_LFOHZ: { const float hz = evkp_info_lfo_hz(v); o = putf(o, hz, hz < 0.995f ? 2 : 1); put(o, " Hz"); return; }
@@ -1366,7 +1391,8 @@ static void flowSample(const evkp_ui* ui, int e)
 {
     const uint8_t* s = ui->rec + elementAt(ui->rec, e);
     const int src = clampi(s[0], 0, 4), v = s[1];
-    const char* name = src == 1 ? kCard[clampi(v, 0, 11)] : src == 3 ? kCycles[clampi(v, 0, 31)] : src == 4 ? kModels[clampi(v, 0, NMODELS - 1)] : src == 2 ? "the FM element" : kWaves[clampi(v, 0, 111)];
+    char nb[EVKP_WAVE_NAME + 1];
+    const char* name = src <= 1 ? waveName(ui, src == 1 ? 112 + clampi(v, 0, 11) : clampi(v, 0, 111), nb) : src == 3 ? kCycles[clampi(v, 0, 31)] : src == 4 ? kModels[clampi(v, 0, NMODELS - 1)] : "the FM element";
     rrect(6, 70, 86, 40, 4, C_CARD);
     text(&font_label, 12, 84, kWmSources[src], C_LABEL, 90);
     text(&font_head, 12, 101, name, C_WM, 90);

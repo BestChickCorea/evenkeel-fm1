@@ -43,6 +43,7 @@ typedef struct {
 void evkp_fm1_init(evkp_fm1* f, float sampleRate, const uint8_t* rom, uint32_t romBytes, uint8_t* const images[3],
                    const uint32_t sizes[3], uint16_t* fb);
 void evkp_fm1_rom_tail(evkp_fm1* f, const uint8_t* tail, uint32_t split);
+void evkp_fm1_rom_swap(evkp_fm1* f, const uint8_t* swap, uint32_t bytes, const char* names);   /* (0.9.19) a swapped wave ROM and its names (124 x EVKP_WAVE_NAME, or 0); 0 the built-in */
 void evkp_fm1_settings(evkp_fm1* f, const evkp_ui_settings* s);   /* kept settings, before evkp_fm1_start */
 void evkp_fm1_start(evkp_fm1* f, int state);                      /* memory * 64 + slot */
 void evkp_fm1_midi(evkp_fm1* f, int status, int d1, int d2);      /* MIDI in (a channel message) */

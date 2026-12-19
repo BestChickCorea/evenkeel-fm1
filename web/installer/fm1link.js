@@ -180,6 +180,9 @@ export async function info(link) {
   if (b[0] !== 0x45 || b[1] !== 0x4B || b[2] !== 0x46 || b[3] !== 0x31) throw new Error('Not Evenkeel FM1.');
   const r = { version: `${b[4]}.${b[5]}.${b[6]}`, tailOk: !!(b[7] & 1), flashOk: !!(b[7] & 2), split: rd32(b, 8), tailLen: rd32(b, 12), tailCrc: rd32(b, 16), tailAt: rd32(b, 20) };
   if (b.length >= 29) { r.flashId = rd32(b, 24) & 0xFFFFFF; r.flashMode = b[28]; }   /* 0.7.5 and later */
+  if (b.length >= 32) { r.swapped = b[29] === 1; r.swappedWaves = b[30] | b[31] << 8; }   /* 0.9.19 and later: a swapped wave ROM */
+  const [x, y, z] = r.version.split('.').map(Number);
+  r.canSwap = x > 0 || y > 9 || (y === 9 && z >= 19);
   return r;
 }
 export function crc32(data) {
@@ -239,6 +242,23 @@ export async function sendTail(link, tail, progress = () => {}) {
   }
   const done = await ask(link, 0x72, []);
   if (done[0]) throw new Error('The sounds arrived damaged: send them again.');
+  return true;
+}
+/* (0.9.19) a swapped wave ROM (wavrom.js image()) into the tail's flash, then checked and played; progress(0..1) */
+export async function sendSwap(link, img, progress = () => {}) {
+  const i = await info(link);
+  if (!i.canSwap) throw new Error(`The FM-1 runs Evenkeel ${i.version}: install this version first (your waves need 0.9.19 or later).`);
+  if (!i.flashOk) throw new Error(flashOffText(i));
+  for (let off = 0; off < img.length; off += 512) {
+    const chunk = img.subarray(off, Math.min(off + 512, img.length));
+    const r = await ask(link, 0x77, [...u32(off), ...chunk]);
+    if (r[0] === 3) throw new Error(flashOffText(i));
+    if (r[0] === 2) throw new Error(`The FM-1 could not write its flash (at ${off}, code -${r[1]}). Send them again; if it happens again, note the code.`);
+    if (r[0]) throw new Error(`The FM-1 turned the waves down (at ${off}).`);
+    progress((off + chunk.length) / img.length);
+  }
+  const done = await ask(link, 0x78, []);
+  if (done[0]) throw new Error('The waves arrived damaged, or they were made for another build of Evenkeel FM1: send them again.');
   return true;
 }
 const SPACES = [{ name: 'internal', len: 96256 }, { name: 'settings', len: 64 }, { name: 'patterns', len: 7236 }];
