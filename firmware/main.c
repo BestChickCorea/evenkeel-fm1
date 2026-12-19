@@ -774,6 +774,28 @@ static void page_load(uint8_t* b)
 #define PAGE_TAIL_CRC evk_sound.tailCrc
 #define PAGE_TAIL_PTR FM1_XIP(TAIL_AT)
 #define PAGE_HEAD_CRC head_crc()
+/* (0.9.22) the page's editor (evk_page.c 0x7B): the panel's edit buffer, changed from the page */
+static void page_reply(uint32_t cmd, int status, uint32_t a);
+static void page_edit(const uint8_t* b, uint32_t n)
+{
+    evkp_ui* const ui = &fm1.ui;
+    const uint32_t off = n >= 3u ? (uint32_t)(b[1] | b[2] << 8) : 0u;
+    if (b[0] == 0) { const uint8_t r[5] = {0, (uint8_t)ui->mem, (uint8_t)ui->k, (uint8_t)ui->edited, (uint8_t)ui->multi}; ota_send_msg(0x7B, r, 5); }
+    else if (b[0] == 1 && n >= 4u) {
+        const uint32_t k = b[3] > 48u ? 48u : b[3];
+        if (off + k > sizeof ui->rec) { page_reply(0x7B, 1, off); return; }
+        ota_send_msg(0x7C, ui->rec + off, k);
+    } else if (b[0] == 2 && n >= 4u) {
+        const uint32_t k = n - 3u;
+        if (off < 1u || off + k > sizeof ui->rec || k > 48u) { page_reply(0x7B, 1, off); return; }
+        for (uint32_t i = 0; i < k; ++i) ui->rec[off + i] = b[3 + i];
+        evkp_ui_rec_changed(ui);
+        page_reply(0x7B, 0, off);
+    } else if (b[0] == 3 && n >= 2u && b[1] < 64u) { evkp_ui_store_to(ui, b[1]); page_reply(0x7B, 0, b[1]); }
+    else if (b[0] == 4 && n >= 3u && b[1] < 3u && b[2] < 64u) { evkp_ui_select(ui, b[1], b[2]); page_reply(0x7B, 0, 0); }
+    else page_reply(0x7B, 1, 0);
+}
+#define PAGE_EDIT page_edit
 #include "evk_page.c"
 
 /* ---------------------------------------------------------------- the load test, at start */
@@ -977,7 +999,7 @@ static void app_main(void)
         if (usb.uboot_req) { usb_detach(); fm1_enter_uboot(); }
         /* the installer's handshake, and the page's transfers in the same framing */
         const uint32_t d = ota_service();
-        if (d >= 7u && ota_dec[2] >= 0x70u && ota_dec[2] <= 0x78u) page_service(d);
+        if (d >= 7u && ota_dec[2] >= 0x70u && ota_dec[2] <= 0x7Bu) page_service(d);
         if (usb.ota_req) {
             usb.ota_req = 0;
             /* not tied to the flash check: an update must stay possible (its own writes report their failures) */

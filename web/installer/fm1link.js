@@ -295,10 +295,10 @@ export async function restore(link, parts, progress = () => {}) {
   await ask(link, 0x75, []);
 }
 /* (0.9.22) the librarian: one memory read whole, parts of it written (the RAM copy), then kept and played */
-export async function readSpace(link, k, progress = () => {}) {
+export async function readSpace(link, k, progress = () => {}, step = 32) {   /* (step 48: 0.9.22 and later) */
   const len = SPACES[k].len, b = new Uint8Array(len);
-  for (let off = 0; off < len; off += 32) {
-    const n = Math.min(32, len - off);
+  for (let off = 0; off < len; off += step) {
+    const n = Math.min(step, len - off);
     const r = await ask(link, 0x73, [k, ...u32(off), n]);
     if (r.length !== n) throw new Error('The FM-1 sent a short answer.');
     b.set(r, off); progress((off + n) / len);
@@ -318,6 +318,30 @@ export async function writeRanges(link, k, img, ranges, progress = () => {}) {
   const c = await ask(link, 0x75, []);
   if (c[0]) throw new Error('The FM-1 couldn\'t keep the change (its flash).');
 }
+/* (0.9.22) the editor: the voice being played, its edit buffer read, changed, stored, another voice taken in */
+export async function editInfo(link) {
+  const r = await ask(link, 0x7B, [0]);
+  if (r.length < 5) throw new Error('This Evenkeel FM1 has no editor (0.9.22 or later).');
+  return { mem: r[1], k: r[2], edited: !!r[3], multi: !!r[4] };
+}
+export async function editRead(link) {
+  const rec = new Uint8Array(1376);
+  for (let off = 0; off < 1376; off += 48) {
+    const n = Math.min(48, 1376 - off);
+    const b = await ask(link, 0x7B, [1, off & 255, off >> 8, n], 0x7C);
+    if (b.length !== n) throw new Error('The FM-1 sent a short answer.');
+    rec.set(b, off);
+  }
+  return rec;
+}
+export async function editWrite(link, off, bytes) {
+  for (let o = 0; o < bytes.length; o += 48) {
+    const r = await ask(link, 0x7B, [2, (off + o) & 255, (off + o) >> 8, ...bytes.subarray(o, Math.min(o + 48, bytes.length))]);
+    if (r[0]) throw new Error('The FM-1 refused the change.');
+  }
+}
+export async function editStore(link, k) { const r = await ask(link, 0x7B, [3, k]); if (r[0]) throw new Error('The FM-1 couldn\'t store it.'); }
+export async function editSelect(link, mem, k) { const r = await ask(link, 0x7B, [4, mem, k]); if (r[0]) throw new Error('The FM-1 couldn\'t take that voice.'); }
 /* a backup file: "EKFM1BAK", then the three parts' lengths, then the parts (the emulator page's format too) */
 export function backupFile(parts) {
   const ps = SPACES.map(s => parts[s.name]);

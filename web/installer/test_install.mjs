@@ -69,6 +69,27 @@ b.internal[5] = 0x55;
 await L.restore(link, b);
 const b2 = await L.backup(link);
 ok(b2.internal[5] === 0x55, 'restore');
+/* (0.9.22) the librarian and the editor */
+if (process.env.TEST_EDITOR) {
+  const img = await L.readSpace(link, 0, () => {}, 48);
+  ok(img.length === 96256 && img[5] === 0x55, 'librarian: the Internal memory read in 48-byte pieces');
+  img.set([1, 2, 3], 0x2000 + 1376 * 9 + 70); img[0x1000 + 170 * 3 + 1] = 0x41;
+  await L.writeRanges(link, 0, img, [[0x1000 + 170 * 3, 170], [0x2000 + 1376 * 9, 1376]]);
+  const img2 = await L.readSpace(link, 0, () => {}, 48);
+  ok(img2[0x2000 + 1376 * 9 + 71] === 2 && img2[0x1000 + 170 * 3 + 1] === 0x41 && img2.every((v, k) => v === img[k]), 'librarian: a voice and a multi sent, the rest as it was');
+  let e = await L.editInfo(link);
+  await L.editSelect(link, 0, 9); e = await L.editInfo(link);
+  let rec = await L.editRead(link);
+  ok(e.mem === 0 && e.k === 9 && !e.edited && rec[71] === 2, `editor: Internal A10 taken in (edited ${e.edited})`);
+  await L.editWrite(link, 63, Uint8Array.from([77])); await L.editWrite(link, 100, new Uint8Array(60).fill(9));
+  rec = await L.editRead(link); e = await L.editInfo(link);
+  ok(rec[63] === 77 && rec[100] === 9 && rec[159] === 9 && e.edited, 'editor: changes written (one over 48 bytes, in two)');
+  let refused = false; try { await L.editWrite(link, 0, Uint8Array.from([3])); } catch (x) { refused = true; }
+  ok(refused, 'editor: the voice mode byte refused');
+  await L.editStore(link, 20);
+  const img3 = await L.readSpace(link, 0, () => {}, 48);
+  ok(img3[0x2000 + 1376 * 20 + 63] === 77 && img3[0x2000 + 1376 * 20 + 159] === 9, 'editor: stored to Internal B05');
+}
 if (rom && wavDir) {
   const files = readdirSync(wavDir).map(n => ({ name: n, bytes: new Uint8Array(readFileSync(wavDir + '/' + n)) }));
   const a = await W.assign(files), r = await W.build(a.slots, rom, (await L.info(link)).split);

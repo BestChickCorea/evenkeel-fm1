@@ -113,6 +113,11 @@ typedef struct {
 
 void evkp_ui_init(evkp_ui* ui, const evkp_ui_host* host, uint16_t* fb, const evkp_ui_settings* settings);  /* settings 0: defaults */
 void evkp_ui_start(evkp_ui* ui, int mem, int k);                /* the voice to start on */
+/* (0.9.22) the page's editor: the edit buffer (rec) changed from outside (bytes 1-1375: the voice plays them at once,
+   as a turn of a knob does); stored to internal slot k under its own name; another voice taken into the edit buffer */
+void evkp_ui_rec_changed(evkp_ui* ui);
+void evkp_ui_store_to(evkp_ui* ui, int k);
+void evkp_ui_select(evkp_ui* ui, int mem, int k);
 void evkp_ui_battery(evkp_ui* ui, int percent, int raw);        /* (0.9.17) the battery for the top bar: percent 0-100 (-1: none shown, 101: on USB power), raw: the ADC's reading (FLOW shows it) */
 void evkp_ui_button(evkp_ui* ui, int b, int down);
 void evkp_ui_encoder(evkp_ui* ui, int e, int steps);

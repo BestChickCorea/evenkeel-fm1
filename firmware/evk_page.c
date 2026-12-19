@@ -26,6 +26,11 @@
  *     bit 31 set refers to), u16 the names' bytes (0, or 124 x 10: each wave's name, 0-padded, empty where the
  *     built-in name stays), 10 bytes 0; then the names, then the EKPR (evkp.h romSwap). The info (0x70) says which:
  *     byte 29 1 for a swapped ROM, 30-31 its waves replaced
+ *   0x7B editor      (0.9.22) the voice being played, its edit buffer (the panel's: a wide record):
+ *                       [0] -> 0x7B status(0) memory slot edited multi; [1 off(2) n(<= 48)] -> 0x7C its bytes;
+ *                       [2 off(2) data(<= 48)]: written (bytes 1-1375), played at once -> 0x7B status;
+ *                       [3 k]: stored to internal slot k under its name -> 0x7B status; [4 memory slot]: that voice
+ *                       into the edit buffer and played -> 0x7B status. Without PAGE_EDIT: status 2
  *   0x76 load        -> 0x76: the busiest audio half of the last 0.1-0.2 s and since start (% of its time), the element
  *                       voice limits (FM, WM), the element voices in use (FM, WM), the cuts so far, flash ok;
  *                       the load test; then (0.8.4 on) where the time went since the last ask, in half percents of
@@ -103,7 +108,7 @@ static void page_service(uint32_t d)
         page_reply(0x72, tail_ok ? 0 : 1, 0);
     } else if (cmd == 0x73 && n >= 6u) {
         uint32_t len; const uint8_t* p = page_space(body[0], &len);
-        const uint32_t off = ota_rd32(body + 1), k = body[5] > 32u ? 32u : body[5];
+        const uint32_t off = ota_rd32(body + 1), k = body[5] > 48u ? 48u : body[5];   /* (0.9.22: 48, was 32) */
         if (!p || off + k > len) { page_reply(0x73, 1, off); return; }
         ota_send_msg(0x73, p + off, k);
     } else if (cmd == 0x74 && n >= 5u) {
@@ -121,6 +126,12 @@ static void page_service(uint32_t d)
         ota_send_msg(0x76, b, 52);
 #else
         page_reply(0x76, 1, 0);
+#endif
+    } else if (cmd == 0x7B && n >= 1u) {
+#ifdef PAGE_EDIT
+        PAGE_EDIT(body, n);
+#else
+        page_reply(0x7B, 2, 0);
 #endif
     } else if (cmd == 0x75) {
         page_commit();

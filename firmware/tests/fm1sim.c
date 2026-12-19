@@ -109,6 +109,20 @@ static void sim_load(uint8_t* b) { b[0] = 41; b[1] = 77; b[2] = 16; b[3] = 16; b
 #define PAGE_TAIL_CRC tail_crc
 #define PAGE_TAIL_PTR (flash + TAIL_AT)
 #define PAGE_HEAD_CRC sim_head_crc
+/* (0.9.22) the editor (0x7B): an edit buffer, the internal memory's voices taken into it and stored from it */
+static uint8_t sim_rec[1376]; static int sim_mem, sim_k, sim_edited, sim_edits;
+static void page_reply(uint32_t cmd, int status, uint32_t a);
+static void sim_edit(const uint8_t* b, uint32_t n)
+{
+    const uint32_t off = n >= 3u ? (uint32_t)(b[1] | b[2] << 8) : 0u;
+    if (b[0] == 0) { const uint8_t r[5] = {0, (uint8_t)sim_mem, (uint8_t)sim_k, (uint8_t)sim_edited, 0}; ota_send_msg(0x7B, r, 5); }
+    else if (b[0] == 1 && n >= 4u) { const uint32_t k = b[3] > 48u ? 48u : b[3]; if (off + k > sizeof sim_rec) { page_reply(0x7B, 1, off); return; } ota_send_msg(0x7C, sim_rec + off, k); }
+    else if (b[0] == 2 && n >= 4u) { const uint32_t k = n - 3u; if (off < 1u || off + k > sizeof sim_rec || k > 48u) { page_reply(0x7B, 1, off); return; } memcpy(sim_rec + off, b + 3, k); sim_edited = 1; sim_edits++; page_reply(0x7B, 0, off); }
+    else if (b[0] == 3 && n >= 2u && b[1] < 64u) { memcpy(internal + 0x2000 + 1376u * b[1], sim_rec, 1376); sim_mem = 0; sim_k = b[1]; sim_edited = 0; page_reply(0x7B, 0, b[1]); }
+    else if (b[0] == 4 && n >= 3u && b[1] < 3u && b[2] < 64u) { sim_mem = b[1]; sim_k = b[2]; sim_edited = 0; if (b[1] == 0) memcpy(sim_rec, internal + 0x2000 + 1376u * b[2], 1376); else memset(sim_rec, 0, sizeof sim_rec); page_reply(0x7B, 0, 0); }
+    else page_reply(0x7B, 1, 0);
+}
+#define PAGE_EDIT sim_edit
 #include "../evk_page.c"
 
 int main(int argc, char** argv)
@@ -125,13 +139,14 @@ int main(int argc, char** argv)
     tail_len = (uint32_t)strtoul(argv[2], 0, 0); tail_crc = (uint32_t)strtoul(argv[3], 0, 0);
     for (uint32_t i = 0; i < sizeof internal; ++i) internal[i] = (uint8_t)(i * 7u);
     if (getenv("FM1SIM_INTERNAL")) { FILE* g = fopen(getenv("FM1SIM_INTERNAL"), "rb"); if (g) { if (fread(internal, 1, sizeof internal, g)) {} fclose(g); } }   /* (0.9.22: the librarian's tests) */
+    memcpy(sim_rec, internal + 0x2000, sizeof sim_rec);
     tail_ok = (uint8_t)page_tail_check();
     if (!tail_ok && swap_valid(flash + TAIL_AT, sim_head_crc)) { page_swapped = 1; tail_ok = 1; }
     while (!eof) {
         ota_idle();
         if (mode == 0) {
             const uint32_t d = ota_service();
-            if (d >= 7u && ota_dec[2] >= 0x70u && ota_dec[2] <= 0x78u) page_service(d);
+            if (d >= 7u && ota_dec[2] >= 0x70u && ota_dec[2] <= 0x7Bu) page_service(d);
             if (upgrade_req) { upgrade_req = 0; ota_session(); }
         } else {
             /* the loader answers as ota-FM-1_900 */
@@ -158,6 +173,6 @@ int main(int argc, char** argv)
     f = fopen(argc > 4 ? argv[4] : argv[1], "wb");
     if (f) { fwrite(flash, 1, sizeof flash, f); fclose(f); }
     if (getenv("FM1SIM_INTERNAL_OUT")) { FILE* g = fopen(getenv("FM1SIM_INTERNAL_OUT"), "wb"); if (g) { fwrite(internal, 1, sizeof internal, g); fclose(g); } }
-    fprintf(stderr, "sim: done (commits %d)\n", commits);
+    fprintf(stderr, "sim: done (commits %d, edits %d)\n", commits, sim_edits);
     return 0;
 }

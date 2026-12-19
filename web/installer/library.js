@@ -834,3 +834,36 @@ export function readTx(data, title = 'TX81Z') {
   }
   return voices.length ? { kind: 'TX81Z / DX21 / DX100', title, voices, multis: [], problems } : null;
 }
+
+/* ---------------------------------------------------------------- the editor: an FM element's algorithm */
+// As the SY77's Algorithm job (desktop Evenkeel's applyAlgorithm): the operators rewired, inputs that stay keep their
+// level, a new modulation input starts at 7, a new feedback, sample or noise input at 0; the carriers' output
+// correction set by how many there are.
+const fbLike = c => (c >= 6 && c <= 8) || c === 2 || c === 10;
+export function applyAlgorithm(rec, at, n) {
+  const w = SY77_ALGS[n];
+  if (!w) return false;
+  const carriers = analyseWiring(w).carriers.split(' ').filter(Boolean).map(Number);
+  for (let i = 0; i < 6; i++) {
+    const b = at + 39 * i, old0 = rec[b + 19] & 15, old1 = rec[b + 19] >> 4, lv0 = rec[b + 21] & 7, lv1 = (rec[b + 21] >> 3) & 7;
+    const s0 = w[i][0], s1 = w[i][1];
+    const level = (oc, ol, c) => (!c ? 0 : oc && fbLike(oc) === fbLike(c) ? ol : fbLike(c) ? 0 : 7);
+    rec[b + 19] = s0 | (s1 << 4);
+    rec[b + 20] = (rec[b + 20] & ~0x1F) | w[i][2] | (w[i][3] << 2) | (w[i][4] << 4);
+    rec[b + 21] = (rec[b + 21] & 0xC0) | level(old0, lv0, s0) | (level(old1, lv1, s1) << 3);
+    rec[b + 22] = carriers.includes(6 - i) ? (carriers.length <= 1 ? 0 : carriers.length === 2 ? 1 : carriers.length) : 0;
+  }
+  rec[at + 234] = n - 1;
+  return true;
+}
+export function elementOffsets(rec) {
+  const lay = elements(rec[0]), out = [];
+  let at = 102;
+  for (const t of lay) { out.push({ type: t, at }); at += t === 'F' ? 313 : 99; }
+  return out;
+}
+export function wiringText(rec, at) {
+  const w = []; for (let i = 0; i < 6; i++) { const b = at + 39 * i; w.push([rec[b + 19] & 15, rec[b + 19] >> 4, rec[b + 20] & 3, (rec[b + 20] >> 2) & 3, (rec[b + 20] >> 4) & 1, rec[b + 21] & 7, (rec[b + 21] >> 3) & 7]); }
+  const a = analyseWiring(w);
+  return `${a.edges || 'no modulation'}; out ${a.carriers}${a.fb ? `; feedback ${a.fb}` : ''}`;
+}

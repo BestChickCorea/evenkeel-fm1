@@ -82,6 +82,34 @@ input[type=file] { display: none; }
 .tbl tr.mine td:first-child { box-shadow: inset 3px 0 var(--pur); }
 .notes { font-size: 13px; color: var(--amb); white-space: pre-line; margin-top: 8px; }
 
+
+/* (0.9.22) the editor */
+.ed { margin-top: 28px; }
+.edbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.edbar select, .edbar input[type=text] { font: 15px system-ui, sans-serif; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; }
+.edname { font: 700 26px/1.2 Georgia, "DejaVu Serif", serif; margin: 18px 0 2px; }
+.edsub { color: var(--mute); font-size: 13.5px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 14px; }
+.card { background: #0b1016; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+.card h4 { margin: 0 0 8px; font-size: 14.5px; display: flex; gap: 8px; align-items: center; }
+.card h4 .sq { width: 7px; height: 7px; }
+.knob { display: grid; grid-template-columns: 104px minmax(0, 1fr) 56px; gap: 8px; align-items: center; font-size: 13px; margin: 3px 0; }
+.knob label { color: #c8ccd4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.knob input[type=range] { width: 100%; accent-color: var(--pur); min-width: 0; }
+.knob input[type=number], .knob select, .optbl input, .optbl select { font: 13px ui-monospace, monospace; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 3px 4px; width: 100%; min-width: 0; }
+.knob select { grid-column: 2 / 4; font-family: system-ui, sans-serif; }
+.eltabs { display: flex; gap: 4px; margin-top: 20px; flex-wrap: wrap; }
+.eltabs button { padding: 7px 14px; font-size: 14px; }
+.optblw { overflow-x: auto; margin-top: 14px; border: 1px solid var(--line); border-radius: 12px; background: #0b1016; }
+.optbl { border-collapse: collapse; font-size: 12.5px; min-width: 100%; }
+.optbl th { position: sticky; top: 0; background: #0f151b; color: var(--mute); font-weight: 600; padding: 6px 4px; text-align: center; white-space: nowrap; }
+.optbl td { padding: 3px 3px; border-top: 1px solid #1c242c; }
+.optbl td:first-child { color: var(--ink); font-weight: 700; padding: 0 10px; white-space: nowrap; }
+.optbl input { width: 48px; text-align: right; }
+.optbl select { width: 92px; }
+.optbl th.grp { border-left: 1px solid var(--line); }
+.wiring { font: 12.5px ui-monospace, monospace; color: var(--mute); margin-top: 6px; overflow-wrap: anywhere; }
+
 /* (0.9.22) the tabs, and the librarian */
 .tabs { display: flex; gap: 4px; margin-top: 44px; border-bottom: 1px solid var(--line); overflow-x: auto; }
 .tabs button { background: transparent; color: var(--mute); border-radius: 8px 8px 0 0; padding: 10px 18px; font-size: 15.5px; box-shadow: none; flex: none; }
@@ -157,6 +185,7 @@ input[type=file] { display: none; }
 <nav class="tabs" role="tablist">
   <button role="tab" id="tabInstall" aria-selected="true" data-tab="install"><span class="sq" style="background:var(--red)"></span>Install</button>
   <button role="tab" id="tabLibrary" aria-selected="false" data-tab="library"><span class="sq" style="background:var(--pur)"></span>Library</button>
+  <button role="tab" id="tabEdit" aria-selected="false" data-tab="edit"><span class="sq" style="background:var(--grn)"></span>Edit</button>
   <button role="tab" id="tabWaves" aria-selected="false" data-tab="waves"><span class="sq" style="background:var(--blu)"></span>Your waves</button>
 </nav>
 
@@ -220,6 +249,22 @@ input[type=file] { display: none; }
       <div class="acts" id="srcActs"></div>
     </div>
   </div>
+</section>
+</div>
+
+<div class="tab" id="edit" hidden>
+<section class="ed">
+  <p class="help" style="color:#c8ccd4;font-size:14.5px;max-width:60em">The voice the FM-1 is playing, every setting at once: each change plays
+     on the FM-1 as you make it, as a turn of its knobs would (play it as you go). <b>Store</b> keeps it in an Internal slot;
+     until then the FM-1 marks it edited and the slot keeps the voice as it was.</p>
+  <div class="edbar">
+    <button class="main" id="edGet" disabled>Edit the voice playing</button>
+    <select id="edPick" disabled></select><button class="ghost" id="edLoad" disabled>Play this one</button>
+    <span class="grow" style="flex:1"></span>
+    <select id="edTo" disabled></select><button class="main" id="edStore" disabled>Store</button>
+  </div>
+  <div class="notes" id="edNotes"></div>
+  <div id="edBody"></div>
 </section>
 </div>
 
@@ -307,7 +352,7 @@ function buttons() {
   $('rescue').hidden = !(isEvk && !evk.flashOk); $('rescue').disabled = !on;
   $('builtin').hidden = !(isEvk && evk.swapped); $('builtin').disabled = !on;
   $('swapSend').disabled = !(isEvk && evk.flashOk && evk.canSwap && swapBuilt);
-  libButtons();
+  libButtons(); edButtons();
 }
 /* the processor's load, twice a second while nothing else is going on (0.7.6 and later) */
 let polling = false;
@@ -559,11 +604,11 @@ $('restoreFile').onchange = async () => {
 /* (0.9.22) the tabs */
 function showTab(t) {
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
-  for (const id of ['install', 'library', 'waves']) $(id).hidden = id !== t;
+  for (const id of ['install', 'library', 'edit', 'waves']) $(id).hidden = id !== t;
 }
 for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => { showTab(b.dataset.tab); history.replaceState(null, '', '#' + b.dataset.tab); };
-{ const h = location.hash.slice(1); if (['install', 'library', 'waves'].includes(h)) showTab(h); }
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (['install', 'library', 'waves'].includes(h)) showTab(h); });
+{ const h = location.hash.slice(1); if (['install', 'library', 'edit', 'waves'].includes(h)) showTab(h); }
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (['install', 'library', 'edit', 'waves'].includes(h)) showTab(h); });
 
 /* (0.9.22) the librarian: the FM-1's Internal memory read whole, changed here, the changed parts sent back */
 const lib = { img: null, orig: null, src: null, sel: null, notes: [] };   /* sel: { pane: 'fm'|'src', kind: 'v'|'m', i } */
@@ -818,7 +863,7 @@ $('libRead').onclick = async () => {
   if (lib.img && libChanges().count && !confirm('Read the FM-1 again? The changes not sent yet are lost.')) return;
   busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons();
   try {
-    const img = await readSpace(dev.link, 0, f => { $('libStatus').textContent = `Reading the FM-1… ${Math.round(f * 100)}%`; });
+    const img = await readSpace(dev.link, 0, f => { $('libStatus').textContent = `Reading the FM-1… ${Math.round(f * 100)}%`; }, atLeast(evk.version, '0.9.22') ? 48 : 32);
     lib.img = img; lib.orig = Uint8Array.from(img); lib.sel = null;
     $('fmTitle').textContent = `${dev.name || 'FM-1'} · Evenkeel ${evk.version}`;
     libNote('');
@@ -838,6 +883,174 @@ $('libSend').onclick = async () => {
 };
 $('libUndo').onclick = () => { if (lib.orig) { lib.img = Uint8Array.from(lib.orig); lib.sel = null; libNote(''); libRender(); } };
 window.addEventListener('beforeunload', e => { if (lib.img && libChanges().count) { e.preventDefault(); e.returnValue = ''; } });
+
+/* (0.9.22) the editor: the voice the FM-1 plays, its edit buffer here, each change sent as it's made */
+const atLeast = (v, w) => { const a = v.split('.').map(Number), b = w.split('.').map(Number); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; };
+const ed = { rec: null, info: null, el: 0, dirty: new Map(), sending: false };
+const MEMS = ['Internal', 'Preset 1', 'Preset 2'];
+function edButtons() {
+  const on = !!dev && !busy && !!evk && atLeast(evk.version, '0.9.22');
+  $('edGet').disabled = !on; $('edPick').disabled = !on; $('edLoad').disabled = !on;
+  $('edTo').disabled = !on || !ed.rec || !evk.flashOk; $('edStore').disabled = !on || !ed.rec || !evk.flashOk;
+  if (!$('edPick').options.length) {
+    for (let m = 0; m < 3; m++) for (let k = 0; k < 64; k++) $('edPick').append(new Option(`${MEMS[m]} ${slotName(k)}`, m * 64 + k));
+    for (let k = 0; k < 64; k++) $('edTo').append(new Option(`to Internal ${slotName(k)}`, k));
+  }
+  if (dev && evk && !atLeast(evk.version, '0.9.22')) $('edNotes').textContent = `The FM-1 runs Evenkeel ${evk.version}: the editor needs 0.9.22 or later (Install).`;
+}
+const smGet = (x, bits) => ((x >> bits) & 1 ? -(x & ((1 << bits) - 1)) : x & ((1 << bits) - 1));
+const smSet = (v, bits) => (v < 0 ? (1 << bits) | Math.min(-v, (1 << bits) - 1) : Math.min(v, (1 << bits) - 1));
+/* a setting: where it is and how it's kept */
+const U = (o, min, max) => ({ o, min, max, get: r => r[o], set: (r, v) => { r[o] = v; } });
+const SM = (o, bits, max) => ({ o, min: -max, max, get: r => smGet(r[o], bits), set: (r, v) => { r[o] = smSet(v, bits); } });
+const OFS = (o, bias, min, max) => ({ o, min, max, get: r => r[o] - bias, set: (r, v) => { r[o] = v + bias; } });
+const BITS = (o, sh, w, min = 0, max = (1 << w) - 1) => ({ o, min, max, get: r => (r[o] >> sh) & ((1 << w) - 1), set: (r, v) => { r[o] = (r[o] & ~(((1 << w) - 1) << sh)) | ((v & ((1 << w) - 1)) << sh); } });
+const LIST = (f, labels) => Object.assign(f, { labels });
+const HOLD = o => ({ o, min: 0, max: 63, get: r => 63 - r[o], set: (r, v) => { r[o] = 63 - v; } });
+function edSend(o) { ed.dirty.set(o, true); edFlush(); }
+async function edFlush() {
+  if (ed.sending || !ed.dirty.size || !dev) return;
+  ed.sending = true;
+  try {
+    while (ed.dirty.size) {
+      const offs = [...ed.dirty.keys()].sort((a, b) => a - b); ed.dirty.clear();
+      let i = 0;
+      while (i < offs.length) { let j = i; while (j + 1 < offs.length && offs[j + 1] - offs[i] < 48 && offs[j + 1] === offs[j] + 1) j++;
+        await editWrite(dev.link, offs[i], ed.rec.subarray(offs[i], offs[j] + 1)); i = j + 1; }
+      await new Promise(r => setTimeout(r, 30));
+    }
+  } catch (e) { $('edNotes').textContent = e.message; }
+  ed.sending = false;
+}
+function knob(label, f, after) {
+  const row = el('div', 'knob'), lab = el('label', '', label);
+  row.append(lab);
+  if (f.labels) {
+    const sel = document.createElement('select');
+    f.labels.forEach((t, i) => sel.append(new Option(t, String(f.min + i))));
+    sel.value = String(f.get(ed.rec));
+    sel.onchange = () => { f.set(ed.rec, +sel.value); edSend(f.o); after && after(); };
+    row.append(sel); return row;
+  }
+  const rng = document.createElement('input'), num = document.createElement('input');
+  rng.type = 'range'; num.type = 'number';
+  for (const x of [rng, num]) { x.min = f.min; x.max = f.max; x.value = f.get(ed.rec); }
+  const put = v => { v = Math.max(f.min, Math.min(f.max, Math.round(+v || 0))); f.set(ed.rec, v); rng.value = num.value = v; edSend(f.o); after && after(); };
+  rng.oninput = () => put(rng.value); num.onchange = () => put(num.value);
+  row.append(rng, num); return row;
+}
+function card(title, color, rows) { const c = el('div', 'card'), h = el('h4'); const q = el('span', 'sq'); q.style.background = color; h.append(q, title); c.append(h, ...rows); return c; }
+const LFOW = ['Triangle', 'Saw down', 'Saw up', 'Square', 'Sine', 'Sample & hold'];
+const FLTM = ['Through', 'Low-pass', 'High-pass'];
+function egRows(base, op) {
+  const r = [];
+  for (let j = 0; j < 4; j++) r.push(knob(`Rate ${j + 1}`, U(base + j, 0, 63)));
+  return r;
+}
+function edRender() {
+  const b = $('edBody'); b.replaceChildren();
+  if (!ed.rec) return;
+  const r = ed.rec, i = ed.info;
+  const head = el('div'); head.append(el('div', 'edname', LIB.voiceName(r) || '(no name)'),
+    el('div', 'edsub', `${MEMS[i.mem]} ${slotName(i.k)} · ${LIB.MODE_NAMES[r[0]] || 'Empty'}${i.multi ? ' · the FM-1 is in multi mode: it plays the part, not this voice' : ''}`));
+  b.append(head);
+  if (!LIB.validMode(r[0])) { b.append(el('p', 'edsub', 'An empty slot: take a voice into it on the FM-1, or put one there in the Library.')); return; }
+  if (r[0] === 10) { b.append(el('p', 'edsub', 'A drum set: its keys are edited on the FM-1 (EDIT, a key held).')); }
+  /* the voice's own settings */
+  const nameRow = el('div', 'knob'); const nm = document.createElement('input'); nm.type = 'text'; nm.maxLength = 10; nm.value = LIB.voiceName(r);
+  nm.style.gridColumn = '2 / 4'; nm.className = ''; nm.style.cssText += 'font:13px ui-monospace,monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:3px 6px';
+  nm.oninput = () => { LIB.setVoiceName(r, nm.value); for (let o = 1; o <= 10; o++) ed.dirty.set(o, true); edFlush(); head.firstChild.textContent = nm.value || '(no name)'; };
+  nameRow.append(el('label', '', 'Name'), nm);
+  const cards = el('div', 'cards');
+  cards.append(card('Voice', 'var(--pur)', [nameRow, knob('Volume', U(63, 0, 127)), knob('Bend range', U(40, 0, 12)), knob('Aftertouch bend', SM(41, 4, 12)),
+    knob('Random pitch', U(59, 0, 7)), knob('Portamento', LIST(U(60, 0, 1), ['Full time', 'Fingered'])), knob('Porta time', U(61, 0, 127))]));
+  b.append(cards);
+  if (r[0] === 10) return;
+  /* the elements */
+  const els = LIB.elementOffsets(r);
+  if (ed.el >= els.length) ed.el = 0;
+  const tabs = el('div', 'eltabs');
+  els.forEach((x, e) => { const t = el('button', e === ed.el ? 'main' : 'ghost', `Element ${e + 1} · ${x.type === 'F' ? 'FM' : 'AWM'}`); t.onclick = () => { ed.el = e; edRender(); }; tabs.append(t); });
+  b.append(tabs);
+  const e = ed.el, x = els[e], w = 66 + 9 * e, s0 = x.at;
+  const ec = el('div', 'cards');
+  ec.append(card('Element', 'var(--amb)', [knob('Level', U(w, 0, 127)), knob('Detune', SM(w + 1, 3, 7)), knob('Note shift', OFS(w + 2, 64, -64, 63)),
+    knob('Lowest note', U(w + 3, 0, 127)), knob('Highest note', U(w + 4, 0, 127)), knob('Softest', U(w + 5, 1, 127)), knob('Hardest', U(w + 6, 1, 127)),
+    knob('Outputs', LIST(BITS(w + 8, 1, 2), ['None', 'Out 1', 'Out 2', 'Both']))]));
+  const c = x.type === 'F' ? s0 + 234 : s0 + 6;                         /* the pitch EG, LFO and filters, by kind */
+  const peg = x.type === 'F' ? c + 1 : c, lfo = x.type === 'F' ? c + 13 : s0 + 18, flt = x.type === 'F' ? s0 + 260 : s0 + 26, res = x.type === 'F' ? s0 + 310 : s0 + 76;
+  ec.append(card('Pitch envelope', 'var(--blu)', [knob('Rate 1', U(peg, 0, 63)), knob('Rate 2', U(peg + 1, 0, 63)), knob('Rate 3', U(peg + 2, 0, 63)), knob('Release rate', U(peg + 3, 0, 63)),
+    knob('Start level', OFS(peg + 4, 64, -64, 63)), knob('Level 1', OFS(peg + 5, 64, -64, 63)), knob('Level 2', OFS(peg + 6, 64, -64, 63)), knob('Level 3', OFS(peg + 7, 64, -64, 63)),
+    knob('Release level', OFS(peg + 8, 64, -64, 63)), knob('Range', LIST(BITS(peg + 9, 0, 2), ['8 octaves', '2 octaves', '1 octave', '1/2 octave']))]));
+  ec.append(card('LFO', 'var(--grn)', [knob('Speed', U(lfo, 0, 99)), knob('Delay', U(lfo + 1, 0, 99)), knob('Pitch depth', U(lfo + 2, 0, 127)), knob('Amp depth', U(lfo + 3, 0, 127)),
+    knob('Filter depth', U(lfo + 4, 0, 127)), knob('Wave', LIST(U(lfo + 5, 0, 5), LFOW)), knob('Phase', U(lfo + 6, 0, 99))]));
+  ec.append(card('Filters', 'var(--red)', [knob('Filter 1', LIST(U(flt, 0, 2), FLTM)), knob('Cutoff 1', U(flt + 1, 0, 127)), knob('Filter 2', LIST(U(flt + 25, 0, 2), FLTM)),
+    knob('Cutoff 2', U(flt + 26, 0, 127)), knob('Resonance', U(res, 0, 99)), knob('Velocity', SM(res + 1, 3, 7))]));
+  if (x.type === 'W') {
+    const waveF = { o: s0 + 1, min: 0, max: 123, get: rr => (rr[s0] === 1 ? 112 + Math.min(11, rr[s0 + 1]) : Math.min(111, rr[s0 + 1])),
+      set: (rr, v) => { if (v >= 112) { rr[s0] = 1; rr[s0 + 1] = v - 112; } else { rr[s0] = 0; rr[s0 + 1] = v; } ed.dirty.set(s0, true); } };
+    ec.prepend(card('Wave', 'var(--blu)', [knob('Wave', LIST(waveF, NAMES.map((n, j) => `${j + 1} ${n}`))), knob('Fine', OFS(s0 + 4, 64, -64, 63)),
+      knob('Fixed pitch', LIST(BITS(s0 + 2, 0, 1), ['Off', 'On'])), knob('Fixed note', U(s0 + 3, 0, 127)), knob('Pitch mod sens', BITS(s0 + 5, 0, 3)),
+      knob('Attack', U(s0 + 80, 0, 63)), knob('Decay 1', U(s0 + 81, 0, 63)), knob('Decay 2', U(s0 + 82, 0, 63)), knob('Decay 3', U(s0 + 83, 0, 63)), knob('Release', U(s0 + 84, 0, 63)),
+      knob('Level 2', U(s0 + 85, 0, 63)), knob('Level 3', U(s0 + 86, 0, 63)), knob('Rate scaling', SM(s0 + 87, 3, 7)), knob('Velocity', SM(s0 + 96, 3, 7))]));
+    b.append(ec); return;
+  }
+  /* an FM element: its algorithm, then its six operators side by side */
+  const wiring = el('div', 'wiring', LIB.wiringText(r, s0));
+  const algF = { o: s0 + 234, min: 1, max: 45, get: rr => rr[s0 + 234] + 1, set: (rr, v) => { LIB.applyAlgorithm(rr, s0, v); for (let o = s0; o < s0 + 235; o++) ed.dirty.set(o, true); } };
+  const algCard = card('Algorithm', 'var(--pur)', [knob('Algorithm', algF, () => { wiring.textContent = LIB.wiringText(r, s0); edRender(); }), wiring]);
+  ec.prepend(algCard);
+  b.append(ec);
+  const cols = [['Level', o => U(o + 27, 0, 127)], ['Coarse', o => U(o + 37, 0, 31)], ['Fine', o => U(o + 38, 0, 99)], ['Fixed', o => LIST(BITS(o + 24, 0, 1), ['ratio', 'fixed'])],
+    ['Detune', o => SM(o + 26, 4, 15)], ['Wave', o => LIST(U(o + 23, 0, 15), Array.from({ length: 16 }, (_, j) => `W${j + 1}`))],
+    ['In 1', o => BITS(o + 21, 0, 3)], ['In 2', o => BITS(o + 21, 3, 3)],
+    ['L0', o => U(o + 14, 0, 63)], ['R1', o => U(o, 0, 63)], ['L1', o => U(o + 6, 0, 63)], ['R2', o => U(o + 1, 0, 63)], ['L2', o => U(o + 7, 0, 63)],
+    ['R3', o => U(o + 2, 0, 63)], ['L3', o => U(o + 8, 0, 63)], ['R4', o => U(o + 3, 0, 63)], ['L4', o => U(o + 9, 0, 63)], ['Hold', o => HOLD(o + 13)],
+    ['RR1', o => U(o + 4, 0, 63)], ['RL1', o => U(o + 10, 0, 63)], ['RR2', o => U(o + 5, 0, 63)], ['RL2', o => U(o + 11, 0, 63)],
+    ['Rate sc', o => SM(o + 15, 3, 7)], ['Velocity', o => SM(o + 17, 3, 7)], ['AMS', o => U(o + 16, 0, 7)], ['PMS', o => BITS(o + 24, 2, 3)],
+    ['P. EG', o => LIST(BITS(o + 24, 1, 1), ['off', 'on'])], ['Key sync', o => LIST(BITS(o + 25, 7, 1), ['free', 'sync'])]];
+  const tw = el('div', 'optblw'), t = el('table', 'optbl'), hr = el('tr');
+  hr.append(el('th', '', 'Operator'), ...cols.map(([n]) => el('th', n === 'L0' || n === 'Rate sc' ? 'grp' : '', n)));
+  t.append(hr);
+  for (let op = 1; op <= 6; op++) {
+    const o = s0 + 39 * (6 - op), tr = el('tr');
+    tr.append(el('td', '', `OP${op}`));
+    for (const [, mk] of cols) {
+      const f = mk(o), td = el('td');
+      if (f.labels) { const sel = document.createElement('select'); f.labels.forEach((tx, j) => sel.append(new Option(tx, String(f.min + j)))); sel.value = String(f.get(r)); sel.onchange = () => { f.set(r, +sel.value); edSend(f.o); }; td.append(sel); }
+      else { const n = document.createElement('input'); n.type = 'number'; n.min = f.min; n.max = f.max; n.value = f.get(r);
+        n.oninput = () => { const v = Math.max(f.min, Math.min(f.max, Math.round(+n.value || 0))); f.set(r, v); edSend(f.o); }; td.append(n); }
+      tr.append(td);
+    }
+    t.append(tr);
+  }
+  tw.append(t); b.append(tw);
+}
+async function edGet() {
+  busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons();
+  try {
+    ed.info = await editInfo(dev.link); ed.rec = await editRead(dev.link);
+    $('edPick').value = String(ed.info.mem * 64 + ed.info.k); $('edTo').value = String(ed.info.mem === 0 ? ed.info.k : 0);
+    $('edNotes').textContent = '';
+  } catch (e) { $('edNotes').textContent = e.message; }
+  busy = false; buttons(); edRender();
+}
+$('edGet').onclick = edGet;
+$('edLoad').onclick = async () => {
+  const v = +$('edPick').value;
+  busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons();
+  try { await editSelect(dev.link, Math.floor(v / 64), v % 64); } catch (e) { $('edNotes').textContent = e.message; }
+  busy = false; await edGet();
+};
+$('edStore').onclick = async () => {
+  const k = +$('edTo').value;
+  if (!confirm(`Store ${LIB.voiceName(ed.rec)} in Internal ${slotName(k)}? The voice there now is replaced.`)) return;
+  while (ed.sending || ed.dirty.size) { await edFlush(); await new Promise(r => setTimeout(r, 20)); }
+  busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons();
+  try { await editStore(dev.link, k); ed.info = await editInfo(dev.link); $('edNotes').textContent = `Stored in Internal ${slotName(k)}.`; if (lib.img) libNote('The FM-1 changed since it was read here: Read the FM-1 again.'); }
+  catch (e) { $('edNotes').textContent = e.message; }
+  busy = false; buttons(); edRender();
+};
 
 buttons();
 </script>

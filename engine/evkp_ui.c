@@ -1887,6 +1887,19 @@ void evkp_ui_init(evkp_ui* ui, const evkp_ui_host* host, uint16_t* fb, const evk
     ui->bigK = -1;
     ui->dirty = 1;
 }
+void evkp_ui_rec_changed(evkp_ui* ui) { ui->edited = 1; changed(ui, 0); }
+void evkp_ui_store_to(evkp_ui* ui, int k)
+{
+    ui->saveTo = (int8_t)clampi(k, 0, 63); ui->saveEmpty = 0;
+    for (int i = 0; i < 20; ++i) ui->saveName[i] = (char)(i < 10 && ui->rec[1 + i] >= 32 && ui->rec[1 + i] <= 126 ? ui->rec[1 + i] : 0);
+    store(ui);
+}
+void evkp_ui_select(evkp_ui* ui, int mem, int k)
+{
+    if (ui->multi) setPlayMode(ui, 0);
+    ui->mem = (int8_t)clampi(mem, 0, EVKP_MEMS - 1); ui->k = (int8_t)clampi(k, 0, 63);
+    loadVoice(ui); changed(ui, 1);
+}
 void evkp_ui_start(evkp_ui* ui, int mem, int k)
 {
     ui->mem = (int8_t)clampi(mem, 0, EVKP_MEMS - 1); ui->k = (int8_t)clampi(k, 0, 63);
