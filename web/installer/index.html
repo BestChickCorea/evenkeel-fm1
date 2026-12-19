@@ -196,7 +196,7 @@ input[type=file] { display: none; }
 <div class="tab" id="library" hidden>
 <section class="lib">
   <p class="help">Your FM-1's 64 voices and 16 multis, beside a file's. Open SY77, TG77 or SY99 disk files (.T0x, .J0x),
-     SysEx (.syx), Evenkeel backups (.fm1) or Evenkeel voices; drag a voice or multi onto a slot, or pick it and then
+     SY77, DX7 / DX7II / TX802 or TX81Z / DX21 / DX100 SysEx (.syx), Evenkeel backups (.fm1) or Evenkeel voices; drag a voice or multi onto a slot, or pick it and then
      the slot. Drag between the FM-1's own slots to swap them. Nothing changes on the FM-1 until you send it.</p>
   <div class="libbar">
     <button class="main" id="libRead" disabled>Read the FM-1</button>
@@ -669,9 +669,15 @@ function libActs() {
   if (lib.img) {
     btn(fa, 'Save the bank (.syx)', saveBankSyx);
     btn(fa, 'Save the bank (Evenkeel)', saveBankEvk);
+    btn(fa, 'A01-B16 as a DX7 bank', () => saveDx7Bank(0));
+    btn(fa, 'C01-D16 as a DX7 bank', () => saveDx7Bank(32));
   }
   if (lib.src && lib.img) {
     if (lib.src.voices.some(v => v && v.slot >= 0)) btn(sa, 'Put all of it in its own slots', putAll);
+    else if (lib.src.voices.some(v => v)) {
+      const from = lib.sel && lib.sel.pane === 'fm' && lib.sel.kind === 'v' ? lib.sel.i : 0;
+      btn(sa, `Put them all in from ${slotName(from)}`, () => putFrom(from));
+    }
   }
   if (!lib.sel) return;
   const { pane, kind, i } = lib.sel;
@@ -685,6 +691,7 @@ function libActs() {
       btn(fa, 'Clear', () => { LIB.clearVoice(lib.img, i); libNote(''); libRender(); });
       btn(fa, 'Save (.syx)', () => saveVoiceSyx(LIB.voiceFrom(lib.img, i)));
       btn(fa, 'Save (Evenkeel)', () => saveVoiceEvk(LIB.voiceFrom(lib.img, i)));
+      btn(fa, 'Save (DX7)', () => saveVoiceDx7(LIB.voiceFrom(lib.img, i)));
     }
     if (!isV) {
       const mu = LIB.multiFrom(lib.img, i);
@@ -698,7 +705,7 @@ function libActs() {
     const isV = kind === 'v';
     const it = isV ? lib.src.voices[i] : lib.src.multis[i];
     sa.prepend(el('span', 'what', `${it.name} · now pick a slot on the FM-1, or drag it there`));
-    if (isV) { btn(sa, 'Save (.syx)', () => saveVoiceSyx(it)); btn(sa, 'Save (Evenkeel)', () => saveVoiceEvk(it)); }
+    if (isV) { btn(sa, 'Save (.syx)', () => saveVoiceSyx(it)); btn(sa, 'Save (Evenkeel)', () => saveVoiceEvk(it)); btn(sa, 'Save (DX7)', () => saveVoiceDx7(it)); }
     else sa.append(el('span', 'what', 'plays ' + (it.parts.map(p => slotName(p.voice)).filter((x, j, a) => a.indexOf(x) === j).join(' ') || 'nothing internal')));
   }
 }
@@ -711,7 +718,7 @@ function put(si, kind, k) {
   if (!lib.img) { libNote('Read the FM-1 first.'); return; }
   if (kind === 'v') {
     const v = lib.src.voices[si];
-    libNote(LIB.putVoice(lib.img, k, v).join('\n'));
+    libNote(LIB.putVoice(lib.img, k, v).concat(v.notes && v.notes.length ? [`${v.name}: ${v.notes.join(', ')}`] : []).join('\n'));
   } else {
     const mu = lib.src.multis[si];
     LIB.putMulti(lib.img, k, mu, null);
@@ -734,6 +741,32 @@ function putAll() {
   for (const v of lib.src.voices) if (v && v.slot >= 0) notes.push(...LIB.putVoice(lib.img, v.slot, v));
   for (const mu of lib.src.multis) LIB.putMulti(lib.img, mu.slot, mu, null);
   lib.sel = null; libNote(notes.join('\n')); libRender();
+}
+function putFrom(k0) {
+  const vs = lib.src.voices.filter(v => v), notes = [];
+  const n = Math.min(vs.length, 64 - k0);
+  for (let j = 0; j < n; j++) notes.push(...LIB.putVoice(lib.img, k0 + j, vs[j]));
+  if (vs.length > n) notes.push(`${vs.length - n} didn't fit after ${slotName(63)}.`);
+  lib.sel = null; libNote(`${n} voices in ${slotName(k0)}-${slotName(k0 + n - 1)}.` + (notes.length ? '\n' + notes.join('\n') : '')); libRender();
+}
+function saveVoiceDx7(v) {
+  const r = LIB.dx7FromRecord(v.rec);
+  if (!r.params) { libNote(`${v.name}: can't be a DX7 voice (${r.why}).`); return; }
+  download(LIB.dx7SingleSysEx(r.params), fileSafe(v.name) + ' (DX7).syx');
+  libNote(`${v.name} as a DX7 voice (algorithm ${r.alg + 1}); left out: ${r.dropped.join(', ')}.`);
+}
+function saveDx7Bank(k0) {
+  const list = [], skipped = [];
+  for (let k = k0; k < k0 + 32; k++) {
+    const r = lib.img.subarray(LIB.recordOffset(LIB.WIDE, k), LIB.recordOffset(LIB.WIDE, k) + LIB.REC);
+    if (LIB.isEmpty(r)) { list.push(null); continue; }
+    const d = LIB.dx7FromRecord(r);
+    list.push(d.params || null);
+    if (!d.params) skipped.push(slotName(k));
+  }
+  download(LIB.dx7BankSysEx(list), `Evenkeel FM1 ${slotName(k0)}-${slotName(k0 + 31)} (DX7).syx`);
+  libNote(`DX7 bank of ${slotName(k0)}-${slotName(k0 + 31)}` + (skipped.length ? `: ${skipped.join(' ')} have no DX7 form (no FM element, or an algorithm the DX7 doesn't have) and are INIT VOICE there.` : '.') +
+    ' A DX7 voice keeps one FM element; filters and effects are left out.');
 }
 function rename(kind, i) {
   const isV = kind === 'v', o = isV ? LIB.recordOffset(LIB.WIDE, i) : LIB.multiOffset(i);
@@ -760,14 +793,16 @@ async function openFiles(files) {
     const b = new Uint8Array(await f.arrayBuffer());
     let s = null;
     try { s = LIB.readAny(b, f.name, readBackupFile); } catch (e) { libNote(`${f.name}: ${e.message}`); return; }
-    if (!s) { libNote(`${f.name}: not a file the librarian reads (SY77/TG77 disk files, SY77 SysEx, Evenkeel backups and voices).`); return; }
+    if (!s) { libNote(`${f.name}: not a file the librarian reads (SY77/TG77 disk files, SY77 or DX7 SysEx, Evenkeel backups and voices).`); return; }
     s.title = f.name;
     if (lib.src && files.length > 1) {   /* several files: their voices one after another */
       lib.src.voices.push(...s.voices.filter(v => v).map(v => Object.assign(v, { slot: -1 })));
       lib.src.title += ', ' + f.name;
     } else lib.src = s;
     $('srcTitle').textContent = `${lib.src.title} · ${s.kind}`;
-    libNote(s.problems && s.problems.length ? `${f.name}: ${s.problems.length} message(s) not read: ${s.problems.slice(0, 3).join('; ')}` : '');
+    const conv = s.kind === 'DX7' ? `${f.name}: DX7 voices, each made one FM element here: the algorithm as the DX7 wires it, the EGs, levels, frequencies, pitch EG and LFO converted to the SY77's ranges (close, not exact; level-scaling curves approximated).` :
+      s.kind.startsWith('TX81Z') ? `${f.name}: four-operator voices, made one FM element here (operators 1-4, its waves as the SY77's first 8): close, not exact.` : '';
+    libNote([conv, s.problems && s.problems.length ? `${f.name}: ${s.problems.length} message(s) not read: ${s.problems.slice(0, 3).join('; ')}` : ''].filter(Boolean).join('\n'));
   }
   lib.sel = null; libRender();
 }

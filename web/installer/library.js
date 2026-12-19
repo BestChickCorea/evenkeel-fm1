@@ -375,8 +375,462 @@ export function readAny(bytes, name, readBackupFile) {
   if (bytes[0] === 0xF0) {
     const s = readSysEx(bytes, name);
     if (s.voices.some(v => v) || s.multis.length) return s;
-    return null;
+    return readDx7(bytes, name) || readTx(bytes, name);
   }
+  if (bytes.length === 4096) return readDx7(bytes, name);
   if (bytes.length === WIDE) return fromImage(Uint8Array.from(bytes), 'Internal memory', name);
   return null;
+}
+
+/* ---------------------------------------------------------------- DX7, DX7II, TX802: six-operator FM voices */
+// A DX7 voice becomes an FM element of one voice (mode 3, "1 AFM poly"). Its algorithm is wired operator by operator in
+// the SY77's own terms (input sources, registers, the accumulator: engine/evkp.c renderFm), so every DX7 algorithm
+// plays as its chart draws it, and the element takes the SY77 algorithm of the same shape where there is one. The EG
+// rates and levels go through the X-Factory DX7-to-SY77 table (desktop Evenkeel's FmEngine.cpp), output levels through
+// its output-level table; the rest is the DX7's own arithmetic (msfa / Dexed) matched to the FM-1's engine.
+// The DX7's algorithms: modulation edges "from>to", carriers, and its feedback (the operator that takes it, from whom)
+const DX7_ALGS = [
+  ['6>5 5>4 4>3 2>1', '1 3', 6, 6], ['6>5 5>4 4>3 2>1', '1 3', 2, 2], ['6>5 5>4 3>2 2>1', '1 4', 6, 6], ['6>5 5>4 3>2 2>1', '1 4', 6, 4],
+  ['6>5 4>3 2>1', '1 3 5', 6, 6], ['6>5 4>3 2>1', '1 3 5', 6, 5], ['6>5 5>3 4>3 2>1', '1 3', 6, 6], ['6>5 5>3 4>3 2>1', '1 3', 4, 4],
+  ['6>5 5>3 4>3 2>1', '1 3', 2, 2], ['3>2 2>1 6>4 5>4', '1 4', 3, 3], ['3>2 2>1 6>4 5>4', '1 4', 6, 6], ['2>1 6>3 5>3 4>3', '1 3', 2, 2],
+  ['2>1 6>3 5>3 4>3', '1 3', 6, 6], ['6>4 5>4 4>3 2>1', '1 3', 6, 6], ['6>4 5>4 4>3 2>1', '1 3', 2, 2], ['6>5 4>3 5>1 3>1 2>1', '1', 6, 6],
+  ['6>5 4>3 5>1 3>1 2>1', '1', 2, 2], ['6>5 5>4 4>1 3>1 2>1', '1', 3, 3], ['3>2 2>1 6>4 6>5', '1 4 5', 6, 6], ['3>1 3>2 6>4 5>4', '1 2 4', 3, 3],
+  ['3>1 3>2 6>4 6>5', '1 2 4 5', 3, 3], ['2>1 6>3 6>4 6>5', '1 3 4 5', 6, 6], ['3>2 6>4 6>5', '1 2 4 5', 6, 6], ['6>3 6>4 6>5', '1 2 3 4 5', 6, 6],
+  ['6>4 6>5', '1 2 3 4 5', 6, 6], ['3>2 5>4 6>4', '1 2 4', 6, 6], ['3>2 5>4 6>4', '1 2 4', 3, 3], ['5>4 4>3 2>1', '1 3 6', 5, 5],
+  ['4>3 6>5', '1 2 3 5', 6, 6], ['5>4 4>3', '1 2 3 6', 5, 5], ['6>5', '1 2 3 4 5', 6, 6], ['', '1 2 3 4 5 6', 6, 6]];
+const edgesOf = s => s ? s.split(' ').map(e => e.split('>').map(Number)) : [];
+/* the wiring of a DX7 algorithm (0-31): per operator OP6..OP1 [src0, src1, dst, oac0, oac1, shift0, shift1] (input
+   sources: 1 the operator before, 3-5 registers this sample, 6-8 last sample's, 9 the sum; the sum = oac0 * out +
+   oac1 * sum), the feedback at level fb */
+export function dx7Wiring(alg, fb) { return wiringFor(DX7_ALGS[alg], fb); }
+function wiringFor([es, cs, fbOp, fbFrom], fb) {
+  const alg = es;
+  const E = edgesOf(es), C = cs.split(' ').map(Number);
+  const mods = k => E.filter(([, t]) => t === k).map(([f]) => f).sort((a, b) => b - a);
+  const accOp = [1, 2, 3, 4, 5, 6].find(k => mods(k).length > 2) || 0;   /* (three modulators: summed first) */
+  const reg = {};
+  let nreg = 0;
+  for (let j = 6; j >= 1; j--) {
+    const readers = E.filter(([f]) => f === j).map(([, t]) => t).filter(t => t !== accOp);
+    if (readers.some(t => t !== j - 1) || fbFrom === j) reg[j] = ++nreg;
+  }
+  if (nreg > 3) throw new Error(`algorithm ${alg}: more than three registers`);
+  const w = [];
+  let summing = false, out = false;
+  for (let k = 6; k >= 1; k--) {
+    const ins = [];
+    if (k === accOp) ins.push([9, 7]);
+    else for (const m of mods(k)) ins.push([m === k + 1 ? 1 : 2 + reg[m], 7]);
+    if (k === fbOp) ins.push([5 + reg[fbFrom], fb & 7]);
+    if (ins.length > 2) throw new Error(`algorithm ${alg}: operator ${k} has more than two inputs`);
+    while (ins.length < 2) ins.push([0, 0]);
+    let o0 = 0, o1 = 1;                                   /* the sum kept */
+    if (accOp && k > accOp && mods(accOp).includes(k)) { o0 = 1; o1 = summing ? 1 : 0; summing = true; }
+    else if (C.includes(k)) { o0 = 1; o1 = out ? 1 : 0; out = true; }
+    else if (k === accOp) { o0 = 0; o1 = 0; }            /* (the modulators' sum used: cleared for the carriers) */
+    w.push([ins[0][0], ins[1][0], reg[k] || 0, o0, o1, ins[0][1], ins[1][1]]);
+  }
+  return w;
+}
+/* what a wiring plays: the modulation edges "from>to" (same sample), the feedback edges, the carriers */
+export function analyseWiring(w) {
+  const edges = new Set(), fbs = new Set(), lastWriter = [0, 0, 0, 0], reg = [0, 0, 0, 0];
+  let acc = new Set();
+  for (let i = 0; i < 6; i++) if (w[i][2]) lastWriter[w[i][2]] = 6 - i;
+  for (let i = 0; i < 6; i++) {
+    const op = 6 - i;
+    [[w[i][0], w[i].length > 5 ? w[i][5] : 7], [w[i][1], w[i].length > 6 ? w[i][6] : 7]].forEach(([c, lv]) => {
+      if (!c || (w[i].length > 5 && !lv)) return;
+      if (c === 1 && op < 6) edges.add(`${op + 1}>${op}`);
+      else if (c >= 3 && c <= 5 && reg[c - 2]) edges.add(`${reg[c - 2]}>${op}`);
+      else if (c >= 6 && c <= 8 && lastWriter[c - 5]) fbs.add(`${lastWriter[c - 5]}>${op}`);
+      else if (c === 9) for (const a of acc) edges.add(`${a}>${op}`);
+    });
+    if (w[i][2]) reg[w[i][2]] = op;
+    if (w[i][3] <= 1) { const n = new Set(w[i][4] ? acc : []); if (w[i][3]) n.add(op); acc = n; }
+  }
+  return { edges: [...edges].sort().join(' '), fb: [...fbs].sort().join(' '), carriers: [...acc].sort().join(' ') };
+}
+const SY77_ALGS = {
+  1: [[0, 8, 0, 1, 0], [1, 7, 0, 0, 1], [1, 6, 1, 0, 1], [1, 0, 2, 0, 1], [1, 0, 3, 0, 1], [1, 0, 0, 1, 0]],
+  2: [[0, 0, 1, 1, 0], [0, 0, 2, 0, 1], [1, 9, 3, 1, 0], [1, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 2, 0, 1, 0]],
+  3: [[0, 6, 1, 0, 1], [0, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 3, 0, 0, 1], [1, 0, 0, 0, 1], [1, 0, 0, 1, 0]],
+  4: [[6, 7, 1, 1, 0], [7, 0, 2, 0, 1], [1, 7, 3, 0, 1], [1, 8, 0, 0, 1], [1, 9, 0, 0, 1], [1, 0, 0, 1, 0]],
+  5: [[0, 6, 1, 0, 1], [0, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 3, 0, 1, 0]],
+  6: [[0, 8, 3, 1, 0], [0, 0, 0, 1, 1], [0, 0, 0, 1, 1], [9, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 0, 0, 1, 0]],
+  7: [[0, 8, 3, 0, 1], [1, 0, 1, 0, 1], [0, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 3, 0, 0, 1], [1, 0, 0, 1, 0]],
+  8: [[0, 8, 3, 1, 0], [0, 0, 0, 1, 1], [0, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 9, 0, 0, 1], [1, 0, 0, 1, 0]],
+  9: [[0, 8, 3, 1, 0], [0, 0, 0, 1, 1], [9, 0, 1, 0, 1], [0, 0, 0, 0, 1], [1, 3, 0, 0, 1], [1, 0, 0, 1, 0]],
+  10: [[6, 7, 1, 0, 1], [1, 6, 0, 1, 0], [8, 6, 3, 0, 1], [1, 6, 0, 0, 1], [1, 7, 2, 0, 1], [1, 9, 0, 1, 0]],
+  11: [[6, 0, 1, 1, 0], [0, 0, 2, 1, 1], [0, 0, 3, 0, 1], [1, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 9, 0, 1, 0]],
+  12: [[0, 6, 1, 0, 1], [0, 0, 0, 0, 1], [1, 3, 0, 0, 1], [1, 0, 2, 0, 1], [0, 0, 0, 0, 1], [1, 4, 0, 1, 0]],
+  13: [[0, 6, 1, 0, 1], [0, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 3, 2, 0, 1], [0, 0, 0, 0, 1], [1, 4, 0, 1, 0]],
+  14: [[0, 8, 3, 1, 0], [0, 0, 0, 1, 1], [0, 0, 0, 1, 1], [0, 0, 0, 1, 1], [9, 0, 0, 0, 1], [1, 0, 0, 1, 0]],
+  15: [[0, 8, 3, 1, 0], [0, 0, 0, 1, 1], [0, 0, 0, 1, 1], [9, 0, 1, 0, 1], [0, 0, 0, 0, 1], [1, 3, 0, 1, 0]],
+  16: [[6, 10, 1, 1, 0], [0, 0, 2, 0, 1], [1, 0, 0, 1, 1], [0, 0, 3, 0, 1], [1, 0, 0, 0, 1], [1, 9, 0, 1, 0]],
+  17: [[0, 6, 1, 0, 1], [0, 0, 0, 0, 1], [1, 3, 2, 0, 1], [0, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 4, 0, 1, 0]],
+  18: [[0, 8, 3, 1, 0], [0, 0, 0, 1, 1], [0, 0, 0, 1, 1], [0, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 9, 0, 1, 0]],
+  19: [[0, 6, 1, 0, 1], [7, 0, 2, 1, 0], [6, 8, 0, 1, 1], [8, 0, 3, 0, 1], [1, 3, 0, 0, 1], [1, 9, 0, 1, 0]],
+  20: [[6, 7, 1, 1, 0], [6, 7, 2, 1, 1], [7, 6, 0, 1, 1], [7, 6, 0, 1, 1], [8, 7, 3, 0, 1], [1, 9, 0, 1, 0]],
+  21: [[6, 10, 1, 1, 0], [1, 0, 2, 0, 1], [1, 8, 0, 0, 1], [1, 6, 3, 0, 1], [1, 0, 0, 1, 0], [10, 6, 0, 1, 1]],
+  22: [[0, 6, 1, 0, 1], [0, 0, 0, 0, 1], [1, 3, 0, 0, 1], [1, 0, 0, 0, 1], [1, 0, 0, 1, 0], [0, 0, 0, 1, 1]],
+  23: [[0, 6, 1, 0, 1], [0, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 3, 0, 0, 1], [1, 0, 0, 1, 0], [0, 0, 0, 1, 1]],
+  24: [[0, 6, 1, 0, 1], [0, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 3, 0, 1, 0], [0, 0, 0, 1, 1]],
+  25: [[0, 8, 3, 1, 0], [0, 0, 0, 1, 1], [0, 0, 0, 1, 1], [9, 0, 0, 0, 1], [1, 0, 0, 1, 0], [0, 0, 0, 1, 1]],
+  26: [[0, 8, 3, 0, 1], [1, 0, 1, 0, 1], [0, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 3, 0, 1, 0], [0, 0, 0, 1, 1]],
+  27: [[6, 0, 1, 1, 0], [0, 0, 0, 1, 1], [8, 0, 3, 0, 1], [1, 7, 2, 0, 1], [1, 9, 0, 1, 0], [2, 6, 0, 1, 1]],
+  28: [[0, 8, 3, 1, 0], [0, 0, 0, 1, 1], [9, 0, 1, 0, 1], [0, 0, 0, 0, 1], [1, 3, 0, 1, 0], [0, 0, 0, 1, 1]],
+  29: [[0, 8, 3, 1, 0], [0, 0, 0, 1, 1], [0, 0, 0, 1, 1], [0, 0, 0, 1, 1], [9, 0, 0, 1, 0], [0, 0, 0, 1, 1]],
+  30: [[0, 0, 1, 1, 0], [1, 0, 2, 0, 1], [1, 0, 0, 0, 1], [1, 0, 0, 1, 0], [0, 8, 3, 0, 1], [1, 0, 0, 1, 1]],
+  31: [[0, 0, 1, 1, 0], [0, 0, 2, 0, 1], [1, 9, 0, 0, 1], [1, 0, 0, 1, 0], [8, 0, 3, 0, 1], [1, 0, 0, 1, 1]],
+  32: [[0, 0, 1, 1, 0], [0, 0, 2, 0, 1], [1, 0, 0, 0, 1], [1, 9, 0, 1, 0], [8, 0, 3, 0, 1], [1, 0, 0, 1, 1]],
+  33: [[0, 0, 1, 1, 0], [2, 0, 0, 1, 1], [2, 7, 2, 0, 1], [1, 9, 0, 1, 0], [8, 2, 3, 0, 1], [1, 2, 0, 1, 1]],
+  34: [[0, 0, 1, 1, 0], [1, 0, 2, 0, 1], [1, 0, 0, 1, 0], [0, 0, 3, 0, 1], [1, 0, 0, 0, 1], [1, 0, 0, 1, 1]],
+  35: [[0, 0, 0, 1, 0], [7, 0, 3, 0, 1], [1, 9, 0, 1, 0], [10, 0, 2, 0, 1], [1, 6, 0, 0, 1], [1, 2, 1, 1, 1]],
+  36: [[0, 0, 2, 1, 0], [0, 0, 3, 0, 1], [1, 9, 0, 1, 0], [6, 0, 1, 0, 1], [0, 0, 0, 0, 1], [1, 3, 0, 1, 1]],
+  37: [[0, 8, 3, 0, 1], [1, 0, 0, 0, 1], [1, 0, 0, 0, 1], [1, 0, 0, 1, 0], [0, 0, 0, 1, 1], [0, 0, 0, 1, 1]],
+  38: [[10, 0, 1, 1, 0], [0, 0, 2, 0, 1], [1, 9, 3, 0, 1], [1, 0, 0, 1, 0], [0, 0, 0, 1, 1], [6, 0, 0, 1, 1]],
+  39: [[0, 0, 1, 1, 0], [0, 0, 2, 0, 1], [1, 0, 3, 0, 1], [1, 9, 0, 1, 0], [0, 0, 0, 1, 1], [0, 0, 0, 1, 1]],
+  40: [[0, 0, 2, 1, 0], [1, 0, 3, 0, 1], [1, 0, 0, 1, 0], [0, 6, 1, 0, 1], [1, 0, 0, 1, 1], [3, 10, 0, 1, 1]],
+  41: [[0, 0, 2, 1, 0], [8, 0, 3, 0, 1], [1, 9, 0, 1, 0], [0, 6, 1, 0, 1], [1, 0, 0, 1, 1], [3, 0, 0, 1, 1]],
+  42: [[6, 0, 1, 0, 1], [1, 0, 0, 1, 0], [7, 0, 2, 0, 1], [1, 0, 0, 1, 1], [8, 0, 3, 0, 1], [1, 0, 0, 1, 1]],
+  43: [[6, 7, 1, 1, 0], [1, 7, 2, 0, 1], [1, 3, 0, 1, 0], [4, 3, 0, 1, 1], [4, 3, 0, 1, 1], [4, 3, 0, 1, 1]],
+  44: [[0, 6, 1, 0, 1], [1, 7, 0, 1, 0], [3, 8, 2, 1, 1], [3, 7, 3, 1, 1], [3, 8, 0, 1, 1], [3, 7, 0, 1, 1]],
+  45: [[0, 0, 1, 1, 0], [0, 0, 2, 1, 1], [2, 0, 3, 1, 1], [2, 0, 0, 1, 1], [2, 0, 0, 1, 1], [2, 0, 0, 1, 1]],
+};
+/* the SY77 algorithm of the same shape (its edges and carriers, feedback aside), else one with as many carriers */
+const SY77_SHAPES = {};
+for (const [n, w] of Object.entries(SY77_ALGS)) { const a = analyseWiring(w); const key = `${a.edges}|${a.carriers}`; if (!SY77_SHAPES[key]) SY77_SHAPES[key] = +n; }
+export function dx7Shape(alg) { const [es, cs] = DX7_ALGS[alg]; return { edges: edgesOf(es).map(e => e.join('>')).sort().join(' '), carriers: cs.split(' ').sort().join(' '), fb: `${DX7_ALGS[alg][3]}>${DX7_ALGS[alg][2]}` }; }
+export function sy77AlgFor(alg) {
+  const s = dx7Shape(alg), n = SY77_SHAPES[`${s.edges}|${s.carriers}`];
+  return n || [0, 1, 21, 37, 43, 44, 45][s.carriers.split(' ').length] || 1;
+}
+
+const X_EG = [0,1,1,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,12,12,13,14,15,15,16,17,18,18,19,20,21,22,23,24,25,26,27,
+  28,29,30,31,32,33,34,35,36,37,38,39,40,40,41,42,42,43,43,43,44,45,45,46,47,47,48,48,49,49,50,50,51,52,52,53,53,54,54,55,
+  55,56,56,56,57,57,58,58,59,59,60,60,61,61,61,62,62,62,63,63];
+const X_OUT = [0,5,9,13,17,20,23,25,27,29,31,33,35,37,39,41,42,43,45,46];
+const dxOut = l => (l < 20 ? X_OUT[l] : l + 28);
+const eg = v => X_EG[Math.max(0, Math.min(99, v))];
+/* the DX7's level scaling (msfa ScaleCurve), in output-level steps */
+const EXP_SCALE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 14, 16, 19, 23, 27, 33, 39, 47, 56, 66, 80, 94, 110, 126, 142, 158, 174, 190, 206, 222, 238, 250];
+function scaleCurve(group, depth, curve) {
+  let s = curve === 0 || curve === 3 ? (group * depth * 329) >> 12 : (EXP_SCALE[Math.min(group, EXP_SCALE.length - 1)] * depth * 329) >> 15;
+  return curve < 2 ? -s : s;
+}
+const PITCHENV = [-128, -116, -104, -95, -85, -76, -68, -61, -56, -52, -49, -46, -43, -41, -39, -37, -35, -33, -32, -31, -30, -29, -28, -27, -26, -25, -24, -23,
+  -22, -21, -20, -19, -18, -17, -16, -15, -14, -13, -12, -11, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+  17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 38, 40, 43, 46, 49, 53, 58, 65, 73, 82, 92, 103, 115, 127];
+/* the FM-1's LFO speeds and delays (engine/evkp.c lfoHz, lfoDelaySeconds), to find the DX7's nearest */
+const MAIN_LFO = [[0, 1 / 32.5], [1, 1 / 16.5], [2, 1 / 6.5], [3, 1 / 4.65], [4, 1 / 3.25], [5, 1 / 2.7], [6, 1 / 2.15], [7, 1 / 1.8], [8, 1 / 1.6], [9, 1 / 1.4],
+  [10, 1 / 1.3], [11, 1 / 1.15], [12, 0.93], [13, 1], [25, 2], [37, 3], [51, 4], [63, 5], [66, 6], [70, 8], [75, 10], [78, 12], [84, 15], [92, 20], [96, 22], [97, 23], [98, 23.7], [99, 24.4]];
+const LFO_DELAY = [[0, 0.02], [20, 0.1025], [40, 0.3025], [60, 0.7275], [80, 2.1475], [99, 4.7875]];
+function interpLog(t, s) {
+  if (s <= t[0][0]) return t[0][1];
+  for (let i = 0; i + 1 < t.length; i++) if (s <= t[i + 1][0]) { const f = (s - t[i][0]) / (t[i + 1][0] - t[i][0]); return 2 ** (Math.log2(t[i][1]) + f * (Math.log2(t[i + 1][1]) - Math.log2(t[i][1]))); }
+  return t[t.length - 1][1];
+}
+const nearest = (f, target) => { let best = 0, bd = Infinity; for (let s = 0; s <= 99; s++) { const d = Math.abs(Math.log2(f(s) / target)); if (d < bd) { bd = d; best = s; } } return best; };
+const lfoHz = s => 1.035 * interpLog(MAIN_LFO, s);
+const lfoDelay = d => (d <= 0 ? 0 : interpLog(LFO_DELAY, d) / 1.4);
+function dxLfoHz(speed) { let sr = speed === 0 ? 1 : (165 * speed) >> 6; sr *= sr < 160 ? 11 : 11 + ((sr - 160) >> 4); return sr * 25190424 / 2 ** 32; }
+function dxLfoDelay(delay) { const a = 99 - delay; if (a === 99) return 0; return 170.5 / ((16 + (a & 15)) << (1 + (a >> 4))); }
+
+const COMMON_40 = [2, 0, 1, 64, 12, 64, 1, 0, 13, 64, 12, 0, 10, 0, 2, 0, 14, 0, 2, 0, 1, 0, 3, 127, 0, 0];   /* bend 2, the wheel on vibrato, volume 127 */
+/* a DX7 voice (the 155 parameters of a single-voice dump, VCED order) as a wide record */
+export function dx7Record(p) {
+  const rec = new Uint8Array(REC);
+  rec[0] = 3;                                                   /* 1 AFM poly */
+  putText(rec, 1, 10, p.name);
+  rec.set(COMMON_40, 40);
+  for (let e = 0; e < 4; e++) rec.set([127, 0, 64, 0, 127, 1, 127, 32, 6], 66 + 9 * e);
+  rec[66 + 2] = Math.max(0, Math.min(127, 64 + (p[144] - 24)));    /* transpose: the element's note shift */
+  const el = 102, c = el + 234;
+  const wiring = dx7Wiring(p[134] & 31, p[135] & 7);
+  const carriers = DX7_ALGS[p[134] & 31][1].split(' ').length;
+  for (let i = 0; i < 6; i++) {                                  /* i: OP6 first, as both keep them */
+    const d = p.subarray(21 * i, 21 * i + 21), b = el + 39 * i, op = 6 - i, w = wiring[i];
+    for (let r = 0; r < 4; r++) { rec[b + r] = eg(d[r]); rec[b + 6 + r] = eg(d[4 + r]); }
+    /* the DX7 holds at L3 and releases at R4 to L4, starting from L4: the SY77's R4 (instant) holds L3 as L4 */
+    rec[b + 3] = 63; rec[b + 9] = eg(d[6]);
+    rec[b + 4] = eg(d[3]); rec[b + 5] = 63; rec[b + 10] = eg(d[7]); rec[b + 11] = eg(d[7]);
+    rec[b + 12] = 3; rec[b + 13] = 63; rec[b + 14] = eg(d[7]);
+    rec[b + 15] = Math.min(7, d[13]);                             /* rate scaling */
+    rec[b + 16] = [0, 3, 4, 7][d[14] & 3];                        /* amplitude modulation sensitivity */
+    rec[b + 17] = Math.min(7, d[15]);                             /* velocity */
+    rec[b + 19] = w[0] | (w[1] << 4);
+    rec[b + 20] = w[2] | (w[3] << 2) | (w[4] << 4);
+    rec[b + 21] = w[5] | (w[6] << 3);
+    const carrier = DX7_ALGS[p[134] & 31][1].split(' ').map(Number).includes(op);
+    rec[b + 22] = carrier ? (carriers <= 1 ? 0 : carriers === 2 ? 1 : carriers) : 0;
+    rec[b + 23] = 0;                                              /* sine */
+    rec[b + 24] = ((p[143] & 7) << 2) | (1 << 1) | (d[17] & 1);   /* pitch modulation sensitivity, the pitch EG on, fixed */
+    rec[b + 25] = p[136] ? 0x80 : 0;                              /* key sync, phase 0 */
+    rec[b + 26] = d[20] >= 7 ? Math.min(15, d[20] - 7) : 16 | Math.min(15, 7 - d[20]);   /* detune (sign and size) */
+    rec[b + 27] = dxOut(d[16]);
+    /* level scaling: the break point and the far ends of both curves, 48 semitones out */
+    const bpNote = d[8] + 21;
+    rec[b + 28] = Math.max(0, bpNote - 48); rec[b + 29] = bpNote; rec[b + 30] = bpNote; rec[b + 31] = Math.min(127, bpNote + 48);
+    const os = [scaleCurve(16, d[9], d[11] & 3), 0, 0, scaleCurve(16, d[10], d[12] & 3)];
+    for (let j = 0; j < 4; j++) rec[b + 32 + j] = 128 + Math.max(-127, Math.min(127, os[j]));
+    rec[b + 36] = 0;
+    if (d[17] & 1) { rec[b + 37] = (d[18] & 3) + 1; rec[b + 38] = d[19]; }
+    else { rec[b + 37] = d[18] & 31; rec[b + 38] = d[19]; }
+  }
+  /* the element's common block: algorithm, pitch EG, LFO */
+  rec[c] = sy77AlgFor(p[134] & 31) - 1;
+  const oct = [0, 1, 2, 3].map(j => PITCHENV[Math.min(99, p[130 + j])] / 32);
+  const span = Math.max(...oct.map(Math.abs));
+  const range = span <= 0.25 ? 3 : span <= 0.5 ? 2 : span <= 1 ? 1 : 0, full = [4, 1, 0.5, 0.25][range];
+  const pl = x => 64 + Math.max(-64, Math.min(63, Math.round(x / full * 63)));
+  for (let j = 0; j < 3; j++) rec[c + 1 + j] = eg(p[126 + j]);
+  rec[c + 4] = eg(p[129]);
+  rec[c + 5] = pl(oct[3]); rec[c + 6] = pl(oct[0]); rec[c + 7] = pl(oct[1]); rec[c + 8] = pl(oct[2]); rec[c + 9] = pl(oct[3]);
+  rec[c + 10] = range; rec[c + 11] = 0; rec[c + 12] = 0;
+  rec[c + 13] = nearest(lfoHz, dxLfoHz(p[137]));
+  rec[c + 14] = p[138] ? nearest(d => lfoDelay(d) || 1e-3, Math.max(1e-3, dxLfoDelay(p[138]))) : 0;
+  rec[c + 15] = Math.round(p[139] / 99 * 127); rec[c + 16] = Math.round(p[140] / 99 * 127); rec[c + 17] = 0;
+  rec[c + 18] = Math.min(5, p[142]); rec[c + 19] = 0;
+  /* the filters through (thru, open), their EG levels at rest */
+  for (const f of [el + 260, el + 285]) {
+    rec[f] = 0; rec[f + 1] = 127; rec[f + 2] = 0;
+    for (let j = 9; j < 16; j++) rec[f + j] = 64;
+    for (let j = 21; j < 25; j++) rec[f + j] = 128;
+  }
+  return rec;
+}
+/* a 128-byte packed voice (a 32-voice bulk dump's) as the 155 parameters */
+export function dx7Unpack(v) {
+  const p = new Uint8Array(156);
+  for (let i = 0; i < 6; i++) {
+    const s = v.subarray(17 * i), d = p.subarray(21 * i);
+    for (let j = 0; j < 11; j++) d[j] = s[j];
+    d[11] = s[11] & 3; d[12] = (s[11] >> 2) & 3;
+    d[13] = s[12] & 7; d[20] = (s[12] >> 3) & 15;
+    d[14] = s[13] & 3; d[15] = (s[13] >> 2) & 7;
+    d[16] = s[14];
+    d[17] = s[15] & 1; d[18] = (s[15] >> 1) & 31;
+    d[19] = s[16];
+  }
+  for (let j = 0; j < 8; j++) p[126 + j] = v[102 + j];
+  p[134] = v[110] & 31; p[135] = v[111] & 7; p[136] = (v[111] >> 3) & 1;
+  for (let j = 0; j < 4; j++) p[137 + j] = v[112 + j];
+  p[141] = v[116] & 1; p[142] = (v[116] >> 1) & 7; p[143] = (v[116] >> 4) & 7;
+  p[144] = v[117];
+  for (let j = 0; j < 10; j++) p[145 + j] = v[118 + j];
+  return p;
+}
+const dxName = p => String.fromCharCode(...p.subarray(145, 155)).replace(/[^\x20-\x7e]/g, ' ').replace(/\s+$/, '');
+function dx7Voice(p, label) {
+  const params = Object.assign(p, { name: dxName(p) });
+  for (let i = 0; i < 155; i++) if (params[i] > 127) params[i] &= 127;
+  const rec = dx7Record(params);
+  return { name: voiceName(rec), mode: 3, rec, pans: {}, micro: null, from: label };
+}
+/* DX7 / DX7II / TX802 files: 32-voice bulk dumps (F0 43 0n 09 20 00, 4096 bytes), single voices (F0 43 0n 00 01 1B),
+   a bare 4096-byte bank; the DX7II's and TX802's supplements (AMEM) are passed over */
+export function readDx7(data, title = 'DX7') {
+  const voices = [], problems = [];
+  const bank = (b, n) => { for (let k = 0; k < 32; k++) voices.push(dx7Voice(dx7Unpack(b.subarray(128 * k, 128 * k + 128)), `${n} ${k + 1}`)); };
+  if (data.length === 4096 && data[0] !== 0xF0) bank(data, 'Bank');
+  let nb = 0;
+  for (const m of messages(data)) {
+    if (m[1] !== 0x43) continue;
+    if (m[3] === 0x09 && m.length >= 4104) {
+      let s = 0; for (let i = 6; i < 6 + 4096; i++) s += m[i];
+      if (((s + m[6 + 4096]) & 0x7F) !== 0) problems.push(`bank ${nb + 1}: checksum error`);
+      bank(m.subarray(6, 6 + 4096), `Bank ${++nb}`);
+    } else if (m[3] === 0x00 && m.length >= 163 && m[4] === 0x01 && m[5] === 0x1B) {
+      voices.push(dx7Voice(Uint8Array.from(m.subarray(6, 6 + 155)), 'Voice'));
+    }
+  }
+  if (!voices.length) return null;
+  voices.forEach(v => { v.slot = -1; });
+  return { kind: 'DX7', title, voices, multis: [], problems };
+}
+
+/* ---------------------------------------------------------------- back to a DX7 (as much as a DX7 holds) */
+// The voice's first FM element, if its wiring is one of the DX7's 32 algorithms: its operators, pitch EG and LFO, in
+// the DX7's ranges. A second element, sample elements, filters, effects and the SY77's extra operator waves, input
+// levels and EG segments are left behind. Null (with why) when the element can't be a DX7 voice.
+const invEg = sy => { let best = 0; for (let d = 0; d <= 99; d++) if (Math.abs(X_EG[d] - sy) < Math.abs(X_EG[best] - sy)) best = d; return best; };
+const invOut = tl => { let best = 0; for (let d = 0; d <= 99; d++) if (Math.abs(dxOut(d) - tl) < Math.abs(dxOut(best) - tl)) best = d; return best; };
+const smv = (v, bits) => { const mag = v & ((1 << bits) - 1); return (v >> bits) & 1 ? -mag : mag; };
+export function dx7FromRecord(rec) {
+  const lay = elements(rec[0]);
+  const e = lay.indexOf('F');
+  if (e < 0) return { why: 'no FM element' };
+  let at = 102; for (let i = 0; i < e; i++) at += lay[i] === 'F' ? 313 : 99;
+  const el = rec.subarray(at, at + 313), c = el.subarray(234);
+  const w = [];
+  for (let i = 0; i < 6; i++) { const b = el.subarray(39 * i); w.push([b[19] & 15, b[19] >> 4, b[20] & 3, (b[20] >> 2) & 3, (b[20] >> 4) & 1, b[21] & 7, (b[21] >> 3) & 7]); }
+  const got = analyseWiring(w);
+  let alg = -1;
+  for (let a = 0; a < 32 && alg < 0; a++) {
+    const s = dx7Shape(a);
+    if (s.edges === got.edges && s.carriers === got.carriers && (!got.fb || got.fb === s.fb)) alg = a;
+  }
+  if (alg < 0) return { why: 'its algorithm has no DX7 counterpart' };
+  const p = new Uint8Array(156);
+  const fbOp = DX7_ALGS[alg][2];
+  let fb = 0;
+  for (let i = 0; i < 6; i++) {
+    const b = el.subarray(39 * i), d = p.subarray(21 * i);
+    d[0] = invEg(b[0]); d[1] = invEg(b[1]); d[2] = invEg(b[2]); d[3] = invEg(b[4]);
+    d[4] = invEg(b[6]); d[5] = invEg(b[7]); d[6] = invEg(b[8]); d[7] = invEg(b[10]);
+    const bpN = b[29], osL = b[32] - 128, osR = b[35] - 128;
+    d[8] = Math.max(0, Math.min(99, bpN - 21));
+    d[9] = Math.min(99, Math.round(Math.abs(osL) * 4096 / (16 * 329))); d[11] = osL > 0 ? 3 : 0;
+    d[10] = Math.min(99, Math.round(Math.abs(osR) * 4096 / (16 * 329))); d[12] = osR > 0 ? 3 : 0;
+    d[13] = Math.max(0, Math.min(7, smv(b[15], 3)));
+    d[14] = [0, 1, 1, 1, 2, 2, 3, 3][b[16] & 7];
+    d[15] = Math.min(7, Math.abs(smv(b[17], 3)));
+    d[16] = invOut(b[27]);
+    d[17] = b[24] & 1;
+    d[18] = d[17] ? Math.max(0, Math.min(3, b[37] - 1)) : Math.min(31, b[37]);
+    d[19] = Math.min(99, b[38]);
+    d[20] = Math.max(0, Math.min(14, 7 + smv(b[26], 4)));
+    if (6 - i === fbOp) for (const [code, lv] of [[w[i][0], w[i][5]], [w[i][1], w[i][6]]]) if (code >= 6 && code <= 8) fb = lv;
+  }
+  const range = c[10] & 3, full = [4, 1, 0.5, 0.25][range];
+  const toDx = v => { const oct = (v - 64) / 63 * full; let best = 50; for (let l = 0; l < 100; l++) if (Math.abs(PITCHENV[l] / 32 - oct) < Math.abs(PITCHENV[best] / 32 - oct)) best = l; return best; };
+  p[126] = invEg(c[1]); p[127] = invEg(c[2]); p[128] = invEg(c[3]); p[129] = invEg(c[4]);
+  p[130] = toDx(c[6]); p[131] = toDx(c[7]); p[132] = toDx(c[8]); p[133] = toDx(c[9]);
+  p[134] = alg; p[135] = fb; p[136] = el[25] >> 7;
+  p[137] = nearest(dxLfoHz, lfoHz(c[13]));
+  p[138] = c[14] ? nearest(d => dxLfoDelay(d) || 1e-3, Math.max(1e-3, lfoDelay(c[14]))) : 0;
+  p[139] = Math.round(Math.min(127, c[15]) / 127 * 99); p[140] = Math.round(Math.min(127, c[16]) / 127 * 99);
+  p[141] = 1; p[142] = Math.min(5, c[18]); p[143] = (el[24] >> 2) & 7;
+  p[144] = Math.max(0, Math.min(48, 24 + rec[66 + 9 * e + 2] - 64));
+  for (let j = 0; j < 10; j++) p[145 + j] = rec[1 + j] >= 32 && rec[1 + j] <= 126 ? rec[1 + j] : 32;
+  return { params: p, alg, dropped: [lay.length > 1 && 'its other elements', 'filters and effects'].filter(Boolean) };
+}
+export function dx7Pack(p) {
+  const v = new Uint8Array(128);
+  for (let i = 0; i < 6; i++) {
+    const d = p.subarray(21 * i), s = v.subarray(17 * i);
+    for (let j = 0; j < 11; j++) s[j] = d[j];
+    s[11] = (d[11] & 3) | ((d[12] & 3) << 2); s[12] = (d[13] & 7) | ((d[20] & 15) << 3);
+    s[13] = (d[14] & 3) | ((d[15] & 7) << 2); s[14] = d[16]; s[15] = (d[17] & 1) | ((d[18] & 31) << 1); s[16] = d[19];
+  }
+  for (let j = 0; j < 8; j++) v[102 + j] = p[126 + j];
+  v[110] = p[134] & 31; v[111] = (p[135] & 7) | ((p[136] & 1) << 3);
+  for (let j = 0; j < 4; j++) v[112 + j] = p[137 + j];
+  v[116] = (p[141] & 1) | ((p[142] & 7) << 1) | ((p[143] & 7) << 4);
+  v[117] = p[144];
+  for (let j = 0; j < 10; j++) v[118 + j] = p[145 + j];
+  return v;
+}
+const dxSum = a => { let s = 0; for (const x of a) s += x; return (-s) & 0x7F; };
+export function dx7SingleSysEx(p) { const d = Array.from(p.subarray(0, 155)); return Uint8Array.from([0xF0, 0x43, 0x00, 0x00, 0x01, 0x1B, ...d, dxSum(d), 0xF7]); }
+/* the DX7's INIT VOICE, for the slots of a bank that can't be DX7 voices */
+export function dx7Init() {
+  const p = new Uint8Array(156);
+  for (let i = 0; i < 6; i++) { const d = p.subarray(21 * i); d.set([99, 99, 99, 99, 99, 99, 99, 0, 39, 0, 0, 0, 0, 0, 0, 0, i === 5 ? 99 : 0, 0, 1, 0, 7]); }
+  p.set([99, 99, 99, 99, 50, 50, 50, 50, 0, 0, 1, 35, 0, 0, 0, 1, 0, 3, 24], 126);
+  p.set([...'INIT VOICE'].map(ch => ch.charCodeAt(0)), 145);
+  return p;
+}
+export function dx7BankSysEx(paramsList) {
+  const bank = new Uint8Array(4096);
+  for (let k = 0; k < 32; k++) bank.set(dx7Pack(paramsList[k] || dx7Init()), 128 * k);
+  return Uint8Array.from([0xF0, 0x43, 0x00, 0x09, 0x20, 0x00, ...bank, dxSum(bank), 0xF7]);
+}
+
+/* ---------------------------------------------------------------- TX81Z, DX21, DX27, DX100, DX11: four operators */
+// The four operators become OP1-OP4 of an FM element (OP5 and OP6 silent), wired as the TX81Z's 8 algorithms (operator 4
+// takes the feedback); its 8 waves the SY77's first 8 operator waves (the AFM's waves 1-8 are the TX81Z's). The
+// four-operator EG (attack, decay 1 to its level, decay 2 while held, release) is laid onto the SY77's segments.
+const TX_ALGS = [['4>3 3>2 2>1', '1'], ['4>2 3>2 2>1', '1'], ['4>1 3>2 2>1', '1'], ['4>3 3>1 2>1', '1'],
+  ['4>3 2>1', '1 3'], ['4>3 4>2 4>1', '1 2 3'], ['4>3', '1 2 3'], ['', '1 2 3 4']].map(([e, c]) => [e, c, 4, 4]);
+const TX_RATIOS = (() => { const r = [0.5, 0.5 * Math.SQRT2, Math.PI / 4, 0.5 * Math.sqrt(3)]; for (let n = 1; n <= 15; n++) r.push(n, n * Math.SQRT2, n * Math.PI / 2, n * Math.sqrt(3)); return r.sort((a, b) => a - b); })();
+const TX_ORDER = [4, 2, 3, 1];          /* the operators' order in the packed voice */
+/* a packed four-operator voice (128 bytes; the TX81Z's extras at 73-83) as a wide record; notes: what was approximated */
+export function txRecord(v) {
+  const rec = new Uint8Array(REC), notes = [];
+  rec[0] = 3;
+  putText(rec, 1, 10, String.fromCharCode(...v.subarray(57, 67)).replace(/[^\x20-\x7e]/g, ' ').replace(/\s+$/, ''));
+  rec.set(COMMON_40, 40);
+  rec[40] = Math.min(12, v[47]);                                      /* pitch bend range */
+  for (let e = 0; e < 4; e++) rec.set([127, 0, 64, 0, 127, 1, 127, 32, 6], 66 + 9 * e);
+  rec[66 + 2] = Math.max(0, Math.min(127, 64 + (v[46] - 24)));
+  const alg = v[40] & 7, fb = (v[40] >> 3) & 7, ams = (v[45] >> 2) & 3, pms = (v[45] >> 4) & 7;
+  const shape = TX_ALGS[alg], wiring = wiringFor(shape, fb);
+  const carriers = shape[1].split(' ').map(Number);
+  const el = 102, c = el + 234;
+  for (let i = 0; i < 6; i++) {
+    const b = el + 39 * i, op = 6 - i, w = wiring[i];
+    rec[b + 12] = 3; rec[b + 13] = 63; rec[b + 37] = 1;
+    for (let j = 28; j < 32; j++) rec[b + j] = [0, 60, 60, 127][j - 28];
+    for (let j = 32; j < 36; j++) rec[b + j] = 128;
+    rec[b + 19] = w[0] | (w[1] << 4); rec[b + 20] = w[2] | (w[3] << 2) | (w[4] << 4); rec[b + 21] = w[5] | (w[6] << 3);
+    if (op > 4) { rec[b + 27] = 0; continue; }                       /* OP5, OP6: silent */
+    const k = TX_ORDER.indexOf(op), d = v.subarray(10 * k, 10 * k + 10), x = v.subarray(73 + 2 * k, 75 + 2 * k);
+    const ar = d[0] & 31, d1r = d[1] & 31, d2r = d[2] & 31, rr = d[3] & 15, d1l = d[4] & 15;
+    const r = q => Math.min(63, Math.round(q * 63 / 31));
+    const lv1 = Math.round(d1l / 15 * 63);
+    rec[b + 14] = 0;                                                  /* from silence */
+    rec[b + 0] = r(ar); rec[b + 6] = 63;                              /* attack to full */
+    rec[b + 1] = r(d1r); rec[b + 7] = lv1;                            /* decay 1 to its level */
+    rec[b + 2] = r(d2r); rec[b + 8] = d2r ? 0 : lv1;                  /* decay 2 while held */
+    rec[b + 3] = 63; rec[b + 9] = d2r ? 0 : lv1;
+    rec[b + 4] = Math.min(63, rr * 4 + 3); rec[b + 5] = 63; rec[b + 10] = 0; rec[b + 11] = 0;
+    rec[b + 15] = ((d[9] >> 3) & 3) * 2;                              /* rate scaling */
+    rec[b + 16] = (d[6] >> 6) & 1 ? [0, 3, 4, 7][ams] : 0;            /* amplitude modulation */
+    rec[b + 17] = d[6] & 7;                                           /* velocity */
+    rec[b + 22] = carriers.includes(op) ? (carriers.length <= 1 ? 0 : carriers.length === 2 ? 1 : carriers.length) : 0;
+    rec[b + 23] = (x[1] >> 4) & 7;                                    /* the wave: W1-W8 */
+    rec[b + 24] = (pms << 2) | (0 << 1);
+    rec[b + 25] = (v[40] >> 6) & 1 ? 0x80 : 0;
+    const dt = (d[9] & 7) - 3;
+    rec[b + 26] = dt >= 0 ? Math.min(15, dt * 2) : 16 | Math.min(15, -dt * 2);
+    rec[b + 27] = dxOut(Math.min(99, d[7]));
+    /* level scaling: the four-operator voices turn down above the break point */
+    rec[b + 28] = 0; rec[b + 29] = 48; rec[b + 30] = 48; rec[b + 31] = 127;
+    rec[b + 35] = 128 - Math.min(127, Math.round(d[5] / 99 * 48));
+    if ((x[0] >> 3) & 1) {                                            /* fixed frequency */
+      const hz = (((d[8] & 0x3C) << 2) | (x[1] & 15)) * 2 ** ((x[0] & 7) + 1) * 0.5 || 8;
+      const dec = Math.max(0, Math.min(3, Math.floor(Math.log10(hz))));
+      rec[b + 24] |= 1; rec[b + 37] = dec + 1; rec[b + 38] = Math.max(0, Math.min(99, Math.round(100 * Math.log10(hz / 10 ** dec))));
+      notes.push(`OP${op} fixed at about ${Math.round(hz)} Hz`);
+    } else {
+      const ratio = TX_RATIOS[d[8] & 63] * (1 + (x[1] & 15) / 32);
+      const crs = ratio < 1 ? 0 : Math.floor(ratio), base = crs || 0.5;
+      rec[b + 37] = Math.min(31, crs); rec[b + 38] = Math.max(0, Math.min(99, Math.round((ratio / base - 1) * 100)));
+    }
+  }
+  rec[c] = sy77AlgFor4(alg) - 1;
+  /* no pitch EG (the DX21's is passed over); the LFO */
+  rec[c + 1] = rec[c + 2] = rec[c + 3] = rec[c + 4] = 63;
+  for (let j = 5; j < 10; j++) rec[c + j] = 64;
+  rec[c + 10] = 1;
+  rec[c + 13] = nearest(lfoHz, dxLfoHz(v[41])); rec[c + 14] = v[42] ? nearest(d => lfoDelay(d) || 1e-3, Math.max(1e-3, dxLfoDelay(v[42]))) : 0;
+  rec[c + 15] = Math.round(Math.min(99, v[43]) / 99 * 127); rec[c + 16] = Math.round(Math.min(99, v[44]) / 99 * 127);
+  rec[c + 18] = [1, 3, 0, 5][v[45] & 3];                             /* saw up, square, triangle, S&H */
+  for (const f of [el + 260, el + 285]) { rec[f + 1] = 127; for (let j = 9; j < 16; j++) rec[f + j] = 64; for (let j = 21; j < 25; j++) rec[f + j] = 128; }
+  return { rec, notes };
+}
+function sy77AlgFor4(alg) {
+  const [es, cs] = TX_ALGS[alg];
+  const key = `${edgesOf(es).map(e => e.join('>')).sort().join(' ')}|${cs.split(' ').sort().join(' ')}`;
+  return SY77_SHAPES[key] || [0, 1, 21, 37, 43, 44, 45][cs.split(' ').length] || 1;
+}
+export function txWiringShape(alg) { const [es, cs] = TX_ALGS[alg]; return { edges: edgesOf(es).map(e => e.join('>')).sort().join(' '), carriers: cs.split(' ').sort().join(' '), fb: '4>4' }; }
+export function txWiring(alg, fb) { return wiringFor(TX_ALGS[alg], fb); }
+/* TX81Z / DX21 / DX27 / DX100 / DX11 files: 32-voice bulk dumps (F0 43 0n 04 20 00, 4096 bytes) */
+export function readTx(data, title = 'TX81Z') {
+  const voices = [], problems = [];
+  let nb = 0;
+  for (const m of messages(data)) {
+    if (m[1] !== 0x43 || m[3] !== 0x04 || m.length < 4104) continue;
+    let s = 0; for (let i = 6; i < 6 + 4096; i++) s += m[i];
+    if (((s + m[6 + 4096]) & 0x7F) !== 0) problems.push(`bank ${nb + 1}: checksum error`);
+    nb++;
+    for (let k = 0; k < 32; k++) {
+      const { rec, notes } = txRecord(m.subarray(6 + 128 * k, 6 + 128 * k + 128));
+      voices.push({ name: voiceName(rec), mode: 3, rec, pans: {}, micro: null, slot: -1, notes });
+    }
+  }
+  return voices.length ? { kind: 'TX81Z / DX21 / DX100', title, voices, multis: [], problems } : null;
 }
