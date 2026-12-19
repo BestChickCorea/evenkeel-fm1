@@ -225,26 +225,38 @@ function decodeEntry(rom, en) {
 }
 
 // ---- the plan: which file plays which wave
-// files: [{name, bytes}] (a gain.txt, which Evenkeel's sample folders may have, isn't needed: build() sets each wave's
-// level to the built-in one it replaces).
-// Named files go to their wave; the others fill the waves from 1 up, in the order of their names, skipping named
-// ones. Returns {slots: Map(wave -> [{name, wav, root}]), notes: [text]}
-export function assign(files) {
-  const notes = [], slots = new Map(), loose = [];
+// files: [{name, bytes}] or [{name, read: async () => bytes}] (read only when needed: of a wave's several
+// recordings only the one nearest the middle of the keyboard is read). Named files go to their wave; the others
+// fill the waves from 1 up, in the order of their names, skipping named ones. Returns {slots: Map(wave ->
+// [{name, wav, root}]), notes: [text]}. (A gain.txt, which Evenkeel's sample folders may have, isn't needed: build()
+// sets each wave's level to the built-in one it replaces.)
+export async function assign(files) {
+  const notes = [], named = new Map(), loose = [];
   const wavs = files.filter(f => /\.wav$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   for (const f of wavs) {
-    let wav;
-    try { wav = readWav(f.bytes); } catch (e) { notes.push(`${f.name}: ${e.message}, left out`); continue; }
-    if (!wav.x.length) { notes.push(`${f.name}: empty, left out`); continue; }
-    const { slot, root } = parseName(f.name), take = { name: f.name, wav, root: root >= 0 ? root : wav.root >= 0 ? wav.root : 60 };
-    if (slot > 0) { if (!slots.has(slot)) slots.set(slot, []); slots.get(slot).push(take); }
-    else { if (slot < 0) notes.push(`${f.name}: no such wave number, taken as an unnumbered file`); loose.push(take); }
+    const { slot, root } = parseName(f.name), c = { f, root };
+    if (slot > 0) { if (!named.has(slot)) named.set(slot, []); named.get(slot).push(c); }
+    else { if (slot < 0) notes.push(`${f.name}: no such wave number, taken as an unnumbered file`); loose.push(c); }
+  }
+  const load = async c => {
+    try {
+      const wav = readWav(c.f.bytes || await c.f.read());
+      if (!wav.x.length) throw new Error('empty');
+      return { name: c.f.name, wav, root: c.root >= 0 ? c.root : wav.root >= 0 ? wav.root : 60 };
+    } catch (e) { notes.push(`${c.f.name}: ${e.message}, left out`); return null; }
+  };
+  const slots = new Map();
+  for (const [w, cs] of [...named].sort((a, b) => a[0] - b[0])) {
+    // the recording nearest the middle (note 64), by the note in its name; the next one if it can't be read
+    const order = cs.slice().sort((a, b) => Math.abs((a.root >= 0 ? a.root : 60) - 64) - Math.abs((b.root >= 0 ? b.root : 60) - 64));
+    for (const c of order) { const t = await load(c); if (t) { slots.set(w, [t]); break; } }
   }
   let w = 1;
-  for (const t of loose) {
-    while (w <= WAVES && slots.has(w)) w++;
-    if (w > WAVES) { notes.push(`${t.name}: all ${WAVES} waves are taken, left out`); continue; }
-    slots.set(w, [t]);
+  for (const c of loose) {
+    while (w <= WAVES && (slots.has(w) || named.has(w))) w++;
+    if (w > WAVES) { notes.push(`${c.f.name}: all ${WAVES} waves are taken, left out`); continue; }
+    const t = await load(c);
+    if (t) slots.set(w, [t]);
   }
   return { slots, notes };
 }

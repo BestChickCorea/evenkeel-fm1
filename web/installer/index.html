@@ -400,9 +400,7 @@ async function takeFiles(list) {
   if (!files.length) { $('swapUsed').textContent = 'No WAV files there'; return; }
   try {
     $('swapUsed').textContent = `Reading ${files.length} files…`;
-    const read = [];
-    for (const f of files) read.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
-    const a = WR.assign(read);
+    const a = await WR.assign(files.map(f => ({ name: f.name, read: async () => new Uint8Array(await f.arrayBuffer()) })));
     if (!a.slots.size) throw new Error('None of the files could be read.');
     const r = await WR.build(a.slots, b64(ROM_B64), evk && evk.split ? evk.split : SPLIT, NAMES,
       f => { $('swapUsed').textContent = `Converting… ${Math.round(f * 100)}%`; $('swapBar').style.width = Math.round(f * 100) + '%'; });

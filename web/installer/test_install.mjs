@@ -71,7 +71,7 @@ const b2 = await L.backup(link);
 ok(b2.internal[5] === 0x55, 'restore');
 if (rom && wavDir) {
   const files = readdirSync(wavDir).map(n => ({ name: n, bytes: new Uint8Array(readFileSync(wavDir + '/' + n)) }));
-  const a = W.assign(files), r = await W.build(a.slots, rom, (await L.info(link)).split);
+  const a = await W.assign(files), r = await W.build(a.slots, rom, (await L.info(link)).split);
   ok(r.used <= r.room && r.replaced === a.slots.size, `your waves converted: ${r.replaced} waves, ${r.used} of ${r.room} B`);
   const names = W.waveNames(a.slots);
   const img = W.image(r.ekpr, r.replaced, L.crc32(rom.subarray(0, SPLIT)), names);
