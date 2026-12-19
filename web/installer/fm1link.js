@@ -294,6 +294,30 @@ export async function restore(link, parts, progress = () => {}) {
   }
   await ask(link, 0x75, []);
 }
+/* (0.9.22) the librarian: one memory read whole, parts of it written (the RAM copy), then kept and played */
+export async function readSpace(link, k, progress = () => {}) {
+  const len = SPACES[k].len, b = new Uint8Array(len);
+  for (let off = 0; off < len; off += 32) {
+    const n = Math.min(32, len - off);
+    const r = await ask(link, 0x73, [k, ...u32(off), n]);
+    if (r.length !== n) throw new Error('The FM-1 sent a short answer.');
+    b.set(r, off); progress((off + n) / len);
+  }
+  return b;
+}
+export async function writeRanges(link, k, img, ranges, progress = () => {}) {
+  const total = ranges.reduce((a, [o, n]) => a + n, 0);
+  let done = 0;
+  for (const [o0, n0] of ranges)
+    for (let off = o0; off < o0 + n0; off += 512) {
+      const chunk = img.subarray(off, Math.min(off + 512, o0 + n0));
+      const r = await ask(link, 0x74, [k, ...u32(off), ...chunk]);
+      if (r[0]) throw new Error('The FM-1 refused the change.');
+      done += chunk.length; progress(done / total);
+    }
+  const c = await ask(link, 0x75, []);
+  if (c[0]) throw new Error('The FM-1 couldn\'t keep the change (its flash).');
+}
 /* a backup file: "EKFM1BAK", then the three parts' lengths, then the parts (the emulator page's format too) */
 export function backupFile(parts) {
   const ps = SPACES.map(s => parts[s.name]);

@@ -124,6 +124,7 @@ int main(int argc, char** argv)
     if (getenv("FM1SIM_HEADCRC")) sim_head_crc = (uint32_t)strtoul(getenv("FM1SIM_HEADCRC"), 0, 0);
     tail_len = (uint32_t)strtoul(argv[2], 0, 0); tail_crc = (uint32_t)strtoul(argv[3], 0, 0);
     for (uint32_t i = 0; i < sizeof internal; ++i) internal[i] = (uint8_t)(i * 7u);
+    if (getenv("FM1SIM_INTERNAL")) { FILE* g = fopen(getenv("FM1SIM_INTERNAL"), "rb"); if (g) { if (fread(internal, 1, sizeof internal, g)) {} fclose(g); } }   /* (0.9.22: the librarian's tests) */
     tail_ok = (uint8_t)page_tail_check();
     if (!tail_ok && swap_valid(flash + TAIL_AT, sim_head_crc)) { page_swapped = 1; tail_ok = 1; }
     while (!eof) {
@@ -156,6 +157,7 @@ int main(int argc, char** argv)
     }
     f = fopen(argc > 4 ? argv[4] : argv[1], "wb");
     if (f) { fwrite(flash, 1, sizeof flash, f); fclose(f); }
+    if (getenv("FM1SIM_INTERNAL_OUT")) { FILE* g = fopen(getenv("FM1SIM_INTERNAL_OUT"), "wb"); if (g) { fwrite(internal, 1, sizeof internal, g); fclose(g); } }
     fprintf(stderr, "sim: done (commits %d)\n", commits);
     return 0;
 }

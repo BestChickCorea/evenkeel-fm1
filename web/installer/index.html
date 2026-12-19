@@ -81,6 +81,45 @@ input[type=file] { display: none; }
 .tbl td.you { color: var(--pur); max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .tbl tr.mine td:first-child { box-shadow: inset 3px 0 var(--pur); }
 .notes { font-size: 13px; color: var(--amb); white-space: pre-line; margin-top: 8px; }
+
+/* (0.9.22) the tabs, and the librarian */
+.tabs { display: flex; gap: 4px; margin-top: 44px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs button { background: transparent; color: var(--mute); border-radius: 8px 8px 0 0; padding: 10px 18px; font-size: 15.5px; box-shadow: none; flex: none; }
+.tabs button[aria-selected=true] { color: var(--ink); box-shadow: inset 0 -2px var(--pur); }
+.tabs button .sq { display: inline-block; width: 7px; height: 7px; margin-right: 8px; vertical-align: 1px; }
+.tab[hidden] { display: none !important; }
+.tab > main, .tab > .swap { margin-top: 32px; }
+.tab > .swap { border-top: 0; padding-top: 0; }
+.lib { margin-top: 28px; }
+.libbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.libbar .grow { flex: 1; min-width: 12px; }
+.libbar .st { font-size: 13.5px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin-top: 18px; }
+@media (max-width: 980px) { .panes { grid-template-columns: minmax(0, 1fr); } }
+.pane { background: #0b1016; border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-width: 0; }
+.pane.over { border-color: var(--pur); }
+.pane h3 { margin: 0; font-size: 17px; display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.pane h3 span { color: var(--mute); font-weight: 400; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pane .sub { margin: 14px 0 6px; font-size: 13px; color: var(--mute); display: flex; justify-content: space-between; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 4px; }
+.slot { display: flex; gap: 6px; align-items: baseline; background: var(--card); border-radius: 5px; padding: 5px 8px; font-size: 13.5px; cursor: pointer;
+        min-width: 0; border: 1px solid transparent; user-select: none; }
+.slot b { font: 600 11.5px ui-monospace, monospace; color: var(--mute); flex: none; }
+.slot .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.slot .md { font-size: 10.5px; color: var(--mute); flex: none; }
+.slot.empty .nm { color: #4c5864; font-style: italic; }
+.slot.sel { border-color: var(--pur); background: #b084f81a; }
+.slot.changed { box-shadow: inset 3px 0 var(--amb); }
+.slot.target:hover { border-color: var(--grn); }
+.slot.dragover { border-color: var(--grn); background: #38d0981a; }
+.bank { font-size: 12px; color: var(--mute); margin: 10px 0 4px; }
+.mslots { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px; }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; min-height: 40px; align-items: center; }
+.acts button { padding: 7px 12px; font-size: 13.5px; }
+.acts .what { font-size: 13.5px; color: var(--ink); margin-right: 6px; }
+.lib .help { color: #c8ccd4; font-size: 14.5px; max-width: 60em; }
+.lib .notes { color: var(--amb); }
+.emptyPane { color: var(--mute); font-size: 14px; padding: 18px 4px; }
 </style>
 </head>
 <body>
@@ -115,6 +154,13 @@ input[type=file] { display: none; }
   </div>
 </header>
 
+<nav class="tabs" role="tablist">
+  <button role="tab" id="tabInstall" aria-selected="true" data-tab="install"><span class="sq" style="background:var(--red)"></span>Install</button>
+  <button role="tab" id="tabLibrary" aria-selected="false" data-tab="library"><span class="sq" style="background:var(--pur)"></span>Library</button>
+  <button role="tab" id="tabWaves" aria-selected="false" data-tab="waves"><span class="sq" style="background:var(--blu)"></span>Your waves</button>
+</nav>
+
+<div class="tab" id="install">
 <main>
   <section>
     <h2><span class="k" style="background:var(--red)"></span>Before you start</h2>
@@ -145,7 +191,39 @@ input[type=file] { display: none; }
     </ul>
   </section>
 </main>
+</div>
 
+<div class="tab" id="library" hidden>
+<section class="lib">
+  <p class="help">Your FM-1's 64 voices and 16 multis, beside a file's. Open SY77, TG77 or SY99 disk files (.T0x, .J0x),
+     SysEx (.syx), Evenkeel backups (.fm1) or Evenkeel voices; drag a voice or multi onto a slot, or pick it and then
+     the slot. Drag between the FM-1's own slots to swap them. Nothing changes on the FM-1 until you send it.</p>
+  <div class="libbar">
+    <button class="main" id="libRead" disabled>Read the FM-1</button>
+    <button class="ghost" id="libOpen">Open a file…</button>
+    <input type="file" id="libFile" accept=".syx,.mid,.fm1,.fm1voice,.fm1bank,.t01,.t02,.t03,.t04,.t05,.t06,.t07,.t08,.t09,.j01,.j02,.j03,.j04,.j05,.j06,.j07,.j08,.j09,.T01,.J01,*" multiple>
+    <span class="grow"></span>
+    <span class="st" id="libStatus"></span>
+    <button class="ghost" id="libUndo" disabled>Undo all changes</button>
+    <button class="main" id="libSend" disabled>Send changes to the FM-1</button>
+  </div>
+  <div class="notes" id="libNotes"></div>
+  <div class="panes">
+    <div class="pane" id="paneFm">
+      <h3>On the FM-1 <span id="fmTitle">not read yet</span></h3>
+      <div id="fmBody"><div class="emptyPane">Connect, then <b>Read the FM-1</b> (about a minute).</div></div>
+      <div class="acts" id="fmActs"></div>
+    </div>
+    <div class="pane" id="paneSrc">
+      <h3>From a file <span id="srcTitle">none open</span></h3>
+      <div id="srcBody"><div class="emptyPane">Open a file, or drop one here.</div></div>
+      <div class="acts" id="srcActs"></div>
+    </div>
+  </div>
+</section>
+</div>
+
+<div class="tab" id="waves" hidden>
 <section class="swap" id="swap">
   <div>
     <h2>Your own waves</h2>
@@ -191,6 +269,7 @@ input[type=file] { display: none; }
     <div class="btns"><button class="main" id="swapSend" disabled>Send your waves to the FM-1</button></div>
   </div>
 </section>
+</div>
 
 <footer>
   Evenkeel FM1 is free software (AGPL-3.0). Its hardware layer is <a href="https://github.com/hugelton/felucca-bsp">felucca-bsp</a> (MPL-2.0); the package carries three files of JieLi's AC79 SDK (Apache-2.0). The panel's lettering is drawn from the DejaVu fonts (free licence, Bitstream Vera's terms: its text is in the release folder's LICENSES). The sounds are CC0 (Versilian Studios, Karoryfer, FreePats, Adventure Kid Waveforms, Evenkeel's own), with some recordings from the University of Iowa Electronic Music Studios' Musical Instrument Samples (free for any use: LICENSES/UIowa-MIS.txt). Unofficial: not made or endorsed by M-VAVE or Yamaha.<br>
@@ -202,6 +281,7 @@ input[type=file] { display: none; }
 @LINK@
 
 @WAVROM@
+@LIBRARY@
 const PKG_B64 = "@PKG@", TAIL_B64 = "@TAIL@", ROM_B64 = "@ROM@", NAMES = @NAMES@;
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const SPLIT = 184426;          /* (the built-in ROM's first part, as this build's package has it; the FM-1 says it too) */
@@ -227,6 +307,7 @@ function buttons() {
   $('rescue').hidden = !(isEvk && !evk.flashOk); $('rescue').disabled = !on;
   $('builtin').hidden = !(isEvk && evk.swapped); $('builtin').disabled = !on;
   $('swapSend').disabled = !(isEvk && evk.flashOk && evk.canSwap && swapBuilt);
+  libButtons();
 }
 /* the processor's load, twice a second while nothing else is going on (0.7.6 and later) */
 let polling = false;
@@ -475,6 +556,254 @@ $('restoreFile').onchange = async () => {
   $('restoreFile').value = '';
   busy = false; buttons();
 };
+/* (0.9.22) the tabs */
+function showTab(t) {
+  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
+  for (const id of ['install', 'library', 'waves']) $(id).hidden = id !== t;
+}
+for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => { showTab(b.dataset.tab); history.replaceState(null, '', '#' + b.dataset.tab); };
+{ const h = location.hash.slice(1); if (['install', 'library', 'waves'].includes(h)) showTab(h); }
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (['install', 'library', 'waves'].includes(h)) showTab(h); });
+
+/* (0.9.22) the librarian: the FM-1's Internal memory read whole, changed here, the changed parts sent back */
+const lib = { img: null, orig: null, src: null, sel: null, notes: [] };   /* sel: { pane: 'fm'|'src', kind: 'v'|'m', i } */
+const slotName = k => 'ABCD'[k >> 4] + String((k & 15) + 1).padStart(2, '0');
+const libBusy = () => busy;
+function libButtons() {
+  const on = !!dev && !busy && !!evk && evk.flashOk;
+  $('libRead').disabled = !on;
+  const n = lib.img ? libChanges().count : 0;
+  $('libSend').disabled = !on || !n;
+  $('libUndo').disabled = busy || !n;
+  $('libStatus').textContent = lib.img ? (n ? `${n} change${n > 1 ? 's' : ''} not sent yet` : 'Nothing changed') : '';
+}
+function libChanges() {
+  const ranges = []; let count = 0;
+  if (!lib.img) return { ranges, count };
+  const diff = (o, n, counts) => { for (let i = 0; i < n; i++) if (lib.img[o + i] !== lib.orig[o + i]) { ranges.push([o, n]); if (counts) count++; return; } };
+  diff(LIB.MICRO[0], LIB.MICRO_SZ, 0); diff(LIB.MICRO[1], LIB.MICRO_SZ, 0);
+  diff(LIB.PANS, 32 * LIB.PAN_SZ, 0);
+  for (let m = 0; m < 16; m++) diff(LIB.multiOffset(m), LIB.MULTI_SZ, 1);
+  for (let k = 0; k < 64; k++) diff(LIB.recordOffset(LIB.WIDE, k), LIB.REC, 1);
+  return { ranges, count };
+}
+const changedV = k => { const o = LIB.recordOffset(LIB.WIDE, k); for (let i = 0; i < LIB.REC; i++) if (lib.img[o + i] !== lib.orig[o + i]) return true; return false; };
+const changedM = m => { const o = LIB.multiOffset(m); for (let i = 0; i < LIB.MULTI_SZ; i++) if (lib.img[o + i] !== lib.orig[o + i]) return true; return false; };
+function libNote(t) { lib.notes = t ? [t] : []; $('libNotes').textContent = lib.notes.join('\n'); }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+const modeShort = m => m === 10 ? 'Drums' : ['1FM', '2FM', '4FM', '1FM', '2FM', '1AWM', '2AWM', '4AWM', 'FM+AWM', '2FM+2AWM'][m] || '';
+function slotEl(pane, kind, i, label, name, md, cls) {
+  const d = el('div', 'slot ' + (cls || ''));
+  d.append(el('b', '', label), el('span', 'nm', name), el('span', 'md', md));
+  d.draggable = !cls || !cls.includes('empty') || pane === 'fm';
+  d.dataset.pane = pane; d.dataset.kind = kind; d.dataset.i = i;
+  if (lib.sel && lib.sel.pane === pane && lib.sel.kind === kind && lib.sel.i === i) d.classList.add('sel');
+  if (pane === 'fm' && lib.sel && lib.sel.pane === 'src' && lib.sel.kind === kind) d.classList.add('target');
+  d.onclick = () => slotClick(pane, kind, i);
+  d.ondragstart = e => { e.dataTransfer.setData('text/plain', JSON.stringify({ pane, kind, i })); e.dataTransfer.effectAllowed = 'copyMove'; };
+  if (pane === 'fm') {
+    d.ondragover = e => { e.preventDefault(); d.classList.add('dragover'); };
+    d.ondragleave = () => d.classList.remove('dragover');
+    d.ondrop = e => {
+      e.preventDefault(); e.stopPropagation(); d.classList.remove('dragover');
+      let from; try { from = JSON.parse(e.dataTransfer.getData('text/plain')); } catch (x) { return; }
+      if (from.kind !== kind) return;
+      if (from.pane === 'src') put(from.i, kind, i); else if (from.i !== i) swap(kind, from.i, i);
+    };
+  }
+  return d;
+}
+function libRender() {
+  /* the FM-1 */
+  const fb = $('fmBody');
+  if (lib.img) {
+    fb.replaceChildren();
+    fb.append(el('div', 'sub', 'Voices'));
+    for (let bank = 0; bank < 4; bank++) {
+      fb.append(el('div', 'bank', `Bank ${'ABCD'[bank]}`));
+      const g = el('div', 'slots');
+      for (let k = bank * 16; k < bank * 16 + 16; k++) {
+        const r = lib.img.subarray(LIB.recordOffset(LIB.WIDE, k), LIB.recordOffset(LIB.WIDE, k) + LIB.REC);
+        const empty = LIB.isEmpty(r);
+        g.append(slotEl('fm', 'v', k, slotName(k), empty ? 'Empty' : LIB.voiceName(r) || '(no name)', empty ? '' : modeShort(r[0]), (empty ? 'empty ' : '') + (changedV(k) ? 'changed' : '')));
+      }
+      fb.append(g);
+    }
+    fb.append(el('div', 'sub', 'Multis'));
+    const mg = el('div', 'mslots');
+    for (let m = 0; m < 16; m++) {
+      const mu = LIB.multiFrom(lib.img, m);
+      mg.append(slotEl('fm', 'm', m, String(m + 1).padStart(2, '0'), mu.name || '(no name)', `${mu.parts.length} parts`, changedM(m) ? 'changed' : ''));
+    }
+    fb.append(mg);
+  }
+  /* the file */
+  const sb = $('srcBody');
+  if (lib.src) {
+    sb.replaceChildren();
+    const vs = lib.src.voices;
+    if (vs.some(v => v)) {
+      sb.append(el('div', 'sub', `Voices (${vs.filter(v => v).length})`));
+      const g = el('div', 'slots');
+      vs.forEach((v, i) => { if (v) g.append(slotEl('src', 'v', i, v.slot >= 0 ? slotName(v.slot) : '·', v.name || '(no name)', modeShort(v.mode))); });
+      sb.append(g);
+    }
+    if (lib.src.multis.length) {
+      sb.append(el('div', 'sub', `Multis (${lib.src.multis.length})`));
+      const mg = el('div', 'mslots');
+      lib.src.multis.forEach((mu, i) => mg.append(slotEl('src', 'm', i, String(mu.slot + 1).padStart(2, '0'), mu.name || '(no name)', `${mu.parts.length} parts`)));
+      sb.append(mg);
+    }
+  }
+  libActs(); libButtons();
+}
+function selVoice() {
+  if (!lib.sel) return null;
+  if (lib.sel.pane === 'src') return lib.sel.kind === 'v' ? lib.src.voices[lib.sel.i] : null;
+  return lib.sel.kind === 'v' ? LIB.voiceFrom(lib.img, lib.sel.i) : null;
+}
+function libActs() {
+  const fa = $('fmActs'), sa = $('srcActs');
+  fa.replaceChildren(); sa.replaceChildren();
+  const btn = (box, t, f, main) => { const b = el('button', main ? 'main' : 'ghost', t); b.onclick = f; b.disabled = busy; box.append(b); return b; };
+  if (lib.img) {
+    btn(fa, 'Save the bank (.syx)', saveBankSyx);
+    btn(fa, 'Save the bank (Evenkeel)', saveBankEvk);
+  }
+  if (lib.src && lib.img) {
+    if (lib.src.voices.some(v => v && v.slot >= 0)) btn(sa, 'Put all of it in its own slots', putAll);
+  }
+  if (!lib.sel) return;
+  const { pane, kind, i } = lib.sel;
+  if (pane === 'fm') {
+    const isV = kind === 'v';
+    const r = isV ? lib.img.subarray(LIB.recordOffset(LIB.WIDE, i), LIB.recordOffset(LIB.WIDE, i) + LIB.REC) : null;
+    const name = isV ? (LIB.isEmpty(r) ? 'Empty' : LIB.voiceName(r)) : LIB.multiFrom(lib.img, i).name;
+    fa.prepend(el('span', 'what', isV ? `${slotName(i)} ${name}` : `Multi ${i + 1} ${name}`));
+    if (!isV || !LIB.isEmpty(r)) btn(fa, 'Rename', () => rename(kind, i));
+    if (isV && !LIB.isEmpty(r)) {
+      btn(fa, 'Clear', () => { LIB.clearVoice(lib.img, i); libNote(''); libRender(); });
+      btn(fa, 'Save (.syx)', () => saveVoiceSyx(LIB.voiceFrom(lib.img, i)));
+      btn(fa, 'Save (Evenkeel)', () => saveVoiceEvk(LIB.voiceFrom(lib.img, i)));
+    }
+    if (!isV) {
+      const mu = LIB.multiFrom(lib.img, i);
+      fa.append(el('span', 'what', 'plays ' + (mu.parts.map(p => slotName(p.voice)).filter((x, j, a) => a.indexOf(x) === j).join(' ') || 'nothing internal')));
+    }
+    if (isV ? changedV(i) : changedM(i)) btn(fa, 'Undo', () => {
+      const o = isV ? LIB.recordOffset(LIB.WIDE, i) : LIB.multiOffset(i), n = isV ? LIB.REC : LIB.MULTI_SZ;
+      lib.img.set(lib.orig.subarray(o, o + n), o); libRender();
+    });
+  } else {
+    const isV = kind === 'v';
+    const it = isV ? lib.src.voices[i] : lib.src.multis[i];
+    sa.prepend(el('span', 'what', `${it.name} · now pick a slot on the FM-1, or drag it there`));
+    if (isV) { btn(sa, 'Save (.syx)', () => saveVoiceSyx(it)); btn(sa, 'Save (Evenkeel)', () => saveVoiceEvk(it)); }
+    else sa.append(el('span', 'what', 'plays ' + (it.parts.map(p => slotName(p.voice)).filter((x, j, a) => a.indexOf(x) === j).join(' ') || 'nothing internal')));
+  }
+}
+function slotClick(pane, kind, i) {
+  if (pane === 'fm' && lib.sel && lib.sel.pane === 'src' && lib.sel.kind === kind) { put(lib.sel.i, kind, i); return; }
+  lib.sel = lib.sel && lib.sel.pane === pane && lib.sel.kind === kind && lib.sel.i === i ? null : { pane, kind, i };
+  libRender();
+}
+function put(si, kind, k) {
+  if (!lib.img) { libNote('Read the FM-1 first.'); return; }
+  if (kind === 'v') {
+    const v = lib.src.voices[si];
+    libNote(LIB.putVoice(lib.img, k, v).join('\n'));
+  } else {
+    const mu = lib.src.multis[si];
+    LIB.putMulti(lib.img, k, mu, null);
+    const missing = mu.parts.filter(p => LIB.isEmpty(lib.img.subarray(LIB.recordOffset(LIB.WIDE, p.voice), LIB.recordOffset(LIB.WIDE, p.voice) + LIB.REC)));
+    libNote(`Multi ${mu.name} plays ${[...new Set(mu.parts.map(p => slotName(p.voice)))].join(' ')}: it plays the voices in those slots here` +
+      (missing.length ? ` (${[...new Set(missing.map(p => slotName(p.voice)))].join(' ')} empty)` : '') + '. Put the file\'s voices there too for it to sound as it did.');
+  }
+  lib.sel = null; libRender();
+}
+function swap(kind, a, b) {
+  const o = x => kind === 'v' ? LIB.recordOffset(LIB.WIDE, x) : LIB.multiOffset(x), n = kind === 'v' ? LIB.REC : LIB.MULTI_SZ;
+  const ta = lib.img.slice(o(a), o(a) + n);
+  lib.img.copyWithin(o(a), o(b), o(b) + n); lib.img.set(ta, o(b));
+  if (kind === 'v')    /* the multis follow the voices they play */
+    for (let m = 0; m < 16; m++) { const mo = LIB.multiOffset(m); for (let c = 0; c < 16; c++) { const x = mo + 58 + 7 * c; if ((lib.img[x + 1] & 3) === 0) { if (lib.img[x + 2] === a) lib.img[x + 2] = b; else if (lib.img[x + 2] === b) lib.img[x + 2] = a; } } }
+  lib.sel = null; libNote(''); libRender();
+}
+function putAll() {
+  const notes = [];
+  for (const v of lib.src.voices) if (v && v.slot >= 0) notes.push(...LIB.putVoice(lib.img, v.slot, v));
+  for (const mu of lib.src.multis) LIB.putMulti(lib.img, mu.slot, mu, null);
+  lib.sel = null; libNote(notes.join('\n')); libRender();
+}
+function rename(kind, i) {
+  const isV = kind === 'v', o = isV ? LIB.recordOffset(LIB.WIDE, i) : LIB.multiOffset(i);
+  const r = lib.img.subarray(o, o + (isV ? LIB.REC : LIB.MULTI_SZ));
+  const now = isV ? LIB.voiceName(r) : LIB.multiName(r);
+  const t = prompt(`New name (${isV ? 10 : 20} letters at most):`, now);
+  if (t === null) return;
+  if (isV) LIB.setVoiceName(r, t.slice(0, 10)); else LIB.setMultiName(r, t.slice(0, 20));
+  libRender();
+}
+function download(bytes, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes])); a.download = name; a.click(); }
+const fileSafe = s => (s || 'voice').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'voice';
+function saveVoiceSyx(v) { const b = LIB.voiceFileSysEx(v, -1); if (!b) { libNote(`${v.name}: can't be written as SY77 SysEx (a value past 127).`); return; } download(b, fileSafe(v.name) + '.syx'); }
+function saveVoiceEvk(v) { download(LIB.voiceFile(v), fileSafe(v.name) + '.fm1voice'); }
+function saveBankSyx() {
+  const { bytes, skipped } = LIB.bankSysEx(lib.img);
+  download(bytes, 'Evenkeel FM1 bank.syx');
+  const wide = []; for (let k = 0; k < 48; k++) { const r = lib.img.subarray(LIB.recordOffset(LIB.WIDE, k), LIB.recordOffset(LIB.WIDE, k) + LIB.REC); if (!LIB.isEmpty(r) && !LIB.narrow(r)) wide.push(slotName(k)); }
+  libNote((skipped ? `${skipped} voices couldn't be written as SY77 SysEx.\n` : '') + (wide.length ? `For a real SY77 or TG77: ${wide.join(' ')} have four elements, which its banks A-C don't hold (only D); the FM-1 and Evenkeel take them anywhere.` : ''));
+}
+function saveBankEvk() { download(LIB.bankFile(lib.img), 'Evenkeel FM1 bank.fm1bank'); }
+async function openFiles(files) {
+  for (const f of files) {
+    const b = new Uint8Array(await f.arrayBuffer());
+    let s = null;
+    try { s = LIB.readAny(b, f.name, readBackupFile); } catch (e) { libNote(`${f.name}: ${e.message}`); return; }
+    if (!s) { libNote(`${f.name}: not a file the librarian reads (SY77/TG77 disk files, SY77 SysEx, Evenkeel backups and voices).`); return; }
+    s.title = f.name;
+    if (lib.src && files.length > 1) {   /* several files: their voices one after another */
+      lib.src.voices.push(...s.voices.filter(v => v).map(v => Object.assign(v, { slot: -1 })));
+      lib.src.title += ', ' + f.name;
+    } else lib.src = s;
+    $('srcTitle').textContent = `${lib.src.title} · ${s.kind}`;
+    libNote(s.problems && s.problems.length ? `${f.name}: ${s.problems.length} message(s) not read: ${s.problems.slice(0, 3).join('; ')}` : '');
+  }
+  lib.sel = null; libRender();
+}
+$('libOpen').onclick = () => $('libFile').click();
+$('libFile').onchange = async () => { const fs = [...$('libFile').files]; $('libFile').value = ''; if (fs.length) await openFiles(fs); };
+{
+  const p = $('paneSrc');
+  p.ondragover = e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); p.classList.add('over'); } };
+  p.ondragleave = () => p.classList.remove('over');
+  p.ondrop = async e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); p.classList.remove('over'); await openFiles([...e.dataTransfer.files]); };
+}
+$('libRead').onclick = async () => {
+  if (lib.img && libChanges().count && !confirm('Read the FM-1 again? The changes not sent yet are lost.')) return;
+  busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons();
+  try {
+    const img = await readSpace(dev.link, 0, f => { $('libStatus').textContent = `Reading the FM-1… ${Math.round(f * 100)}%`; });
+    lib.img = img; lib.orig = Uint8Array.from(img); lib.sel = null;
+    $('fmTitle').textContent = `${dev.name || 'FM-1'} · Evenkeel ${evk.version}`;
+    libNote('');
+  } catch (e) { libNote(e.message); }
+  busy = false; buttons(); libRender();
+};
+$('libSend').onclick = async () => {
+  const { ranges, count } = libChanges();
+  if (!count) return;
+  busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons();
+  try {
+    await writeRanges(dev.link, 0, lib.img, ranges, f => { $('libStatus').textContent = `Sending… ${Math.round(f * 100)}%`; });
+    lib.orig = Uint8Array.from(lib.img);
+    libNote(`Sent: ${count} change${count > 1 ? 's' : ''}, kept on the FM-1.`);
+  } catch (e) { libNote(e.message); }
+  busy = false; buttons(); libRender();
+};
+$('libUndo').onclick = () => { if (lib.orig) { lib.img = Uint8Array.from(lib.orig); lib.sel = null; libNote(''); libRender(); } };
+window.addEventListener('beforeunload', e => { if (lib.img && libChanges().count) { e.preventDefault(); e.returnValue = ''; } });
+
 buttons();
 </script>
 </body>
