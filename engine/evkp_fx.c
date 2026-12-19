@@ -408,7 +408,9 @@ static float staticDelay(const evkp_fxunit* u, float ms)
     return floorf_(x - fh + 0.5f) + fh;
 }
 
-static void configure(evkp_fxunit* u, const evkp_fxparams* np, int force)
+/* (0.9.19) small, not fast: it runs when a voice or an effect setting changes, never per sample, and for speed the
+   compiler made it 17.5 KB, the firmware's biggest function (12 KB of the program space back) */
+__attribute__((minsize)) static void configure(evkp_fxunit* u, const evkp_fxparams* np, int force)
 {
     const int typeChanged = force || np->type != u->p.type;
     u->p = *np;
