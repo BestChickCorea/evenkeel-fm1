@@ -163,6 +163,8 @@ The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, 
   the notes they play cost.
 - The settings' old ARP and SEQ bytes hold PLAY's (the layout unchanged; bit 7 of seqClick marks them set, so a backup
   from before starts them at Hold, 1/16, 120 bpm, C major).
+- The update loader built by pi32v2-llvm 23.1.8-2 too (8131 B; `--loader-llvm` no longer used): installed on an FM-1
+  from the 0.9.24 and 0.9.25 test builds without a fault.
 - Checked: the engine (`gentest`: the arpeggio's order and its steps within a block of their time, a chord arpeggiated,
   a locked Turing loop repeating in the scale, Markov playing back what it learned, the scale's 7th chord), the
   emulator driven through PLAY's pages and each kind, the voices bit for bit as before (gold: 576 exact), HOLD ALL OK.
@@ -206,7 +208,8 @@ The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, 
   RAM code to `releaseNote`), and the anti-aliasing filter's two sections unrolled (`#pragma clang loop unroll(full)` in
   `aaRun`; evkp.c is built with `-fno-unroll-loops`): flash code 4,156 B smaller, RAM code 264 B smaller, anti-aliased
   sample voices some 10% faster than JieLi's compiler built them (his measurement). The update loader is still built by
-  23.1.8-1 (`--loader-llvm`), byte for byte as 0.9.20-0.9.22 had it, until -2's loader is tried on an FM-1.
+  23.1.8-1 (`--loader-llvm`), byte for byte as 0.9.20-0.9.22 had it, until -2's loader is tried on an FM-1 (0.9.25: it
+  was, and installs fine: the loader is -2's from 0.9.25 on).
 - Checked: the simulated FM-1 (`TEST_EDITOR=23 test_install.mjs`: the audition, a multi read, changed, stored), the
   page driven in a browser against it (audition, effects, drum keys, multi), the engine (the audition from multi mode,
   a drum set, a multi's part changed and stored), the voices bit for bit as 0.9.22 (gold: 576 exact), HOLD ALL OK, the
