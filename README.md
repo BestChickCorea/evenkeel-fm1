@@ -169,7 +169,7 @@ The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, 
   a locked Turing loop repeating in the scale, Markov playing back what it learned, the scale's 7th chord), the
   emulator driven through PLAY's pages and each kind, the voices bit for bit as before (gold: 576 exact), HOLD ALL OK.
 
-## 0.9.24: a sequencer on the installer page; the FM-1's own step sequencer gone (19 Dec 2026)
+## 0.9.24: a sequencer on the installer page; the FM-1's own step sequencer gone (19 Dec 2026; a test build, published in 0.9.25)
 - **Sequencer tab** (`web/installer/sequencer.js`, ported from desktop Evenkeel's `core/Sequence.cpp`, `SongPlayer.cpp`
   and the disk reader in `VoiceFileDisk.cpp`): the song on an SY77 or TG77 disk file (tracks 1-15, the pattern track
   with its repeats, the tempo, the time signatures) or a MIDI file, played to the FM-1 over Web MIDI, each event sent
