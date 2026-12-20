@@ -12,6 +12,7 @@ const S = out + '/server/tools/fm1-mcp/', W = out + '/server/web/installer/';
 mkdirSync(S, { recursive: true }); mkdirSync(W, { recursive: true });
 for (const f of ['server.mjs', 'dict.mjs', 'dict.wasm', 'reference.mjs', 'names.json']) copyFileSync(here + f, S + f);
 copyFileSync(here + '../../web/installer/fm1link.js', W + 'fm1link.js');
+copyFileSync(here + '../../web/installer/mxpresets.js', W + 'mxpresets.js');
 copyFileSync(icon, out + '/icon.png');
 copyFileSync(here + '../../LICENSE', out + '/LICENSE');
 copyFileSync(here + '../../LICENSES/AGPL-3.0-or-later.txt', out + '/AGPL-3.0-or-later.txt');

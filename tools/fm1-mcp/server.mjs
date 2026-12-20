@@ -14,9 +14,10 @@ import { fileURLToPath } from 'node:url';
 import * as K from '../../web/installer/fm1link.js';
 import { loadDictionary, MODE_ID } from './dict.mjs';
 import { REFERENCE, hintFor } from './reference.mjs';
+import * as MX from '../../web/installer/mxpresets.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
-const VERSION = '0.9.26';
+const VERSION = '0.9.27';
 const SLOT = k => `${'ABCD'[k >> 4]}${(k & 15) + 1}`;
 const BANKS = ['internal', 'preset1', 'preset2'];
 /* the voice's and the multi's names, kept beside the panel's settings */
@@ -215,6 +216,10 @@ const TOOLS = [
     description: 'Stores the multi being played, with its changes, as Internal multi 1-16, replacing the one there; optionally with a new name (20 characters). Only when the person asks: list_multis first and say which will be replaced.',
     inputSchema: { type: 'object', properties: { number: { type: 'integer', minimum: 1, maximum: 16 }, name: { type: 'string', maxLength: 20 } }, required: ['number'] },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false } },
+  { name: 'mod_matrix', title: 'The voice\'s mod matrix: ready-made, random or cleared',
+    description: 'The voice\'s mod matrix (Evenkeel FM1 0.9.27 or later): 4 routes from a source (LFOs, envelopes, velocity, key, wheels, aftertouch, random, 2 tempo LFOs, 2 step lanes on the beat) to a destination (pitch, operator level, cutoff, resonance, level, pan, LFO speed, vibrato, tremolo). preset: one of the ready-made ones by name (reference topic "matrix" lists them); random: a random one (wildness 0 gentle, 1 bold, 2 unhinged); clear: nothing routed. One undo step, heard at once, not stored. Each route, LFO and lane step is also a setting (list_parameters search "route", "lane", "tempo").',
+    inputSchema: { type: 'object', properties: { preset: { type: 'string' }, random: { type: 'integer', minimum: 0, maximum: 2 }, clear: { type: 'boolean' } } },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false } },
   { name: 'reference', title: 'How the FM-1\'s settings shape a sound',
     description: 'Background for sound design on the FM-1 (an SY77-style synth): topics "voice" (modes, elements, the common settings), "fm" (algorithms, operators, frequencies, levels, feedback), "envelopes" (rates, levels, what higher means), "filters", "samples" (sample elements, waves, model engines), "effects", "multi" (parts, channels, voice and multi mode), "play" (PLAY: arpeggio, Turing, Markov, chords), "recipes" (how to get common sounds and changes).',
     inputSchema: { type: 'object', properties: { topic: { type: 'string', enum: Object.keys(REFERENCE) } }, required: ['topic'] },
@@ -227,6 +232,7 @@ const INSTRUCTIONS = `This server edits the sound of a Yamaha-SY77-style FM synt
 - Change settings with set_parameters, several at once, in the numbers list_parameters gives (or a choice's text). Each call is one undo step (undo, redo); nothing is stored until store_voice or store_multi, which replace what's there: only when the person asks.
 - You can't hear the FM-1. After a change, play_notes and ask the person how it sounds; describe what you changed in plain words and musical terms. For leads with portamento use legato; for PLAY hold notes a few seconds.
 - Read reference (topics: voice, fm, envelopes, filters, samples, effects, multi, play, recipes) for how the settings shape a sound. Envelope rates: higher is faster.
+- A voice can have a mod matrix (0.9.27): 4 routes, 2 tempo LFOs and 2 16-step lanes on PLAY's tempo or MIDI clock. Its settings are among the voice's common ones (ids mod-route-1.source ... , tempo-lfos..., lane-a..., lane-a-steps.step-1 ...); mod_matrix puts in a ready-made one (reference topic "matrix").
 - Voices are named by memory and slot (Internal A1-D16, Preset 1, Preset 2), elements 1-4 and operators 1-6; multis by memory and number 1-16.`;
 
 const slotName = (mem, k) => `${MEM_NAMES[mem] || 'memory ' + mem} ${SLOT(k)}`;
@@ -261,6 +267,7 @@ async function call(name, a) {
       const common = dict.list({ element: 'common' }), cg = id => (common.find(p => p.id === id) || {}).text;
       out.push(`Common: Volume ${cg('main.volume')}, Portamento ${cg('pitch-and-volume.portamento')} (time ${cg('main.time')}), Wheel range ${cg('main.wheel-range')}, Random pitch ${cg('pitch-and-volume.random-pitch')}.`);
       out.push(`Effects: ${common.filter(p => /^effects\./.test(p.id) && /mode|type|balance|level/i.test(p.name)).map(p => `${p.name} ${p.text}`).join(', ')}.`);
+      if (atLeast(fm1.version, 27) && MX.mxAt(r) >= 0) out.push(MX.mxDescribe(r));
       for (let e = 1; e <= dict.elements(); e++) {
         const el = dict.list({ element: e }), g = id => (el.find(p => p.id === id) || {}).text;
         let s = `Element ${e} (${dict.isFm(e) ? 'FM' : 'sample'}): level ${g('element.level')}, notes ${g('element.lowest-note')}-${g('element.highest-note')}, note shift ${g('element.note-shift')}, detune ${g('element.detune')}`;
@@ -436,6 +443,23 @@ async function call(name, a) {
       const m = await readMulti();
       for (const s of [undo, redo]) for (let i = s.length - 1; i >= 0; i--) if (s[i].kind === 'multi') s.splice(i, 1);
       return `Stored as Internal multi ${k + 1} "${nameOf(m, 0, 20)}".`;
+    }
+    case 'mod_matrix': {
+      await connect();
+      if (!atLeast(fm1.version, 27)) throw new Error(`The mod matrix needs Evenkeel FM1 0.9.27 or later; it runs ${fm1.version}.`);
+      const c = await current();
+      if (c.voice.multi) throw new Error('The FM-1 plays a multi: select_voice first (the matrix is a voice\'s).');
+      const before = await readVoice(), after = Uint8Array.from(before);
+      if (MX.mxAt(after) < 0) throw new Error('A drum set has no mod matrix.');
+      let what;
+      if (a.clear) { MX.mxClear(after); what = 'the mod matrix cleared'; }
+      else if (a.preset != null) { const p = MX.mxPreset(a.preset); if (!p) throw new Error(`No ready-made matrix "${a.preset}": ${MX.MX_PRESETS.map(x => x.name).join(', ')}.`); MX.mxWrite(after, p); what = `the mod matrix "${p.name}"`; }
+      else if (a.random != null) { MX.mxWrite(after, MX.mxRandom(Date.now(), a.random)); what = 'a random mod matrix'; }
+      else return MX.mxDescribe(before);
+      await writeDiff('voice', before, after);
+      dict.setVoice(after);
+      undo.push({ kind: 'voice', at: await where('voice'), before, what }); if (undo.length > 50) undo.shift(); redo.length = 0;
+      return `${what[0].toUpperCase()}${what.slice(1)}.\n${MX.mxDescribe(after)}${after[0] === 2 ? '\n(A 4FM mono voice: no step lanes.)' : ''}`;
     }
     case 'reference': return REFERENCE[a.topic] || `Topics: ${Object.keys(REFERENCE).join(', ')}.`;
     default: throw new Error(`No tool ${name}.`);

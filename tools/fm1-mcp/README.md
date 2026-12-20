@@ -52,9 +52,10 @@ the FM-1) while the assistant works with it. On a Mac they can share it.
 | `list_voices`, `select_voice` | the Internal, Preset 1 and Preset 2 voices; one played (voice mode) |
 | `list_multis`, `select_multi` | the Internal, Preset 1 and Preset 2 multis; one played (multi mode) |
 | `store_voice`, `store_multi` | stores the voice in an Internal slot, or the multi as an Internal multi, with a name (only when you ask; it replaces what's there) |
-| `reference` | how the settings shape a sound: voice, fm, envelopes, filters, samples, effects, multi, play, recipes |
+| `mod_matrix` | the voice's mod matrix (0.9.27): a ready-made one, a random one, or cleared; each route, tempo LFO and lane step is also a setting by name |
+| `reference` | how the settings shape a sound: voice, fm, envelopes, filters, samples, effects, multi, play, matrix, recipes |
 
-Multis work with Evenkeel FM1 0.9.23 or later; the FM-1's own settings need 0.9.26 or later.
+Multis work with Evenkeel FM1 0.9.23 or later; the FM-1's own settings need 0.9.26 or later, the mod matrix 0.9.27.
 
 ## How it knows the settings
 

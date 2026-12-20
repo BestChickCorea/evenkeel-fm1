@@ -22,7 +22,7 @@ EXPORT(dict_mrec) uint8_t* dict_mrec(void) { return U.mrec; }
 /* (0.9.26) the FM-1's settings (evkp_ui_settings: GLO, PLAY, the global rack), read from it and written back */
 EXPORT(dict_settings) uint8_t* dict_settings(void) { return (uint8_t*)&U.set; }
 EXPORT(dict_settings_size) int dict_settings_size(void) { return (int)sizeof U.set; }
-static int setScope;
+static int setScope, mtxOnly;
 /* (0.9.26) the Internal memory, as much of it as the names need (each voice's mode byte and name: dict.mjs fills them),
    so a multi's part reads as its voice ("A3 Hall Grand") */
 static uint8_t internalImage[EVKP_VF_WIDE];
@@ -40,6 +40,7 @@ static void prepare(int el, int op, int key, int multi, int part)
 static int usable(const item* it)
 {
     const prm* p = it->p;
+    if (mtxOnly) return p->src == S_MTX;
     if (setScope) {
         /* the FM-1's settings: not voice or multi mode (select_voice, select_multi), not the USB port's use (the link) */
         if (it->where == W_GFX) { if (p->src == S_SET) return 0;   /* (Effects from, quality: GLO has them) */
@@ -90,7 +91,12 @@ EXPORT(dict_collect) int dict_collect(int el, int op, int key, int multi, int pa
         return nE;
     }
     if (multi) { collect(EVKP_BTN_HOME); collect(EVKP_BTN_EDIT); collect(EVKP_BTN_MIX); collect(EVKP_BTN_FX); return nE; }
-    if (el < 0) { collect(EVKP_BTN_HOME); collect(EVKP_BTN_EDIT); collect(EVKP_BTN_SCL); collect(EVKP_BTN_FX); return nE; }
+    if (el < 0) {
+        collect(EVKP_BTN_HOME); collect(EVKP_BTN_EDIT); collect(EVKP_BTN_SCL); collect(EVKP_BTN_FX);
+        /* (0.9.27) the voice's mod matrix: on the LFO button's pages after an element's LFO (an element shown for them) */
+        if (evkp_mx_at(U.rec, 1376) >= 0 && elementCount(U.rec) > 0) { mtxOnly = 1; U.el = 0; collect(EVKP_BTN_LFO); U.el = -1; mtxOnly = 0; }
+        return nE;
+    }
     /* an element: its own pages (the filters from FLT, which names them 1 and 2), then the mix's view of it */
     collect(EVKP_BTN_FLT);
     collect(EVKP_BTN_EDIT);

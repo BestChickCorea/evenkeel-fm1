@@ -429,6 +429,7 @@ button.rec.on { background: var(--red); color: var(--bg); box-shadow: none; }
 @LIBRARY@
 
 @SEQUENCER@
+@MXPRESETS@
 const PKG_B64 = "@PKG@", TAIL_B64 = "@TAIL@", ROM_B64 = "@ROM@", NAMES = @NAMES@;
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const SPLIT = 184426;          /* (the built-in ROM's first part, as this build's package has it; the FM-1 says it too) */
@@ -1075,6 +1076,50 @@ function knob(label, f, after) {
   rng.oninput = () => put(rng.value); num.onchange = () => put(num.value);
   row.append(rng, num); return row;
 }
+/* (0.9.27) the voice's mod matrix (MX: mxpresets.js): its fields read the empty matrix until one is made; a change
+   makes it, then seals it (its check byte) */
+const fwAtLeast = z => !!evk && atLeast(evk.version, '0.9.' + z);
+function MXF(off, sh, w, min, max, signed = false, plus = 0) {
+  const mask = (1 << w) - 1, at = rr => MX.mxAt(rr) + off;
+  const raw = rr => (MX.mxValid(rr) ? rr[at(rr)] : MX.mxBytes(rr)[off]);
+  return { get o() { return at(ed.rec); }, min, max,
+    get: rr => { const x = (raw(rr) >> sh) & mask; return (signed && x > 127 ? x - 256 : x) + plus; },
+    set: (rr, v) => { if (!MX.mxValid(rr)) { MX.mxInit(rr); const a = MX.mxAt(rr); for (let i = 0; i < MX.mxLen(rr); i++) ed.dirty.set(a + i, true); }
+      const o = at(rr); rr[o] = (rr[o] & ~(mask << sh)) | (((v - plus) & mask) << sh); MX.mxSeal(rr);
+      ed.dirty.set(o, true); ed.dirty.set(MX.mxAt(rr) + MX.mxLen(rr) - 1, true); } };
+}
+function matrixCards(r) {
+  const wrap = el('div'), head = el('div', 'edsub');
+  head.append(el('b', '', 'Mod matrix  '), MX.mxDescribe(r).replace(/^Mod matrix: ?/, ''));
+  const tools = el('div', 'row'), sel = document.createElement('select');
+  sel.style.cssText = 'font:13px system-ui,sans-serif;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:4px 6px;max-width:520px';
+  sel.append(new Option('Ready-made…', ''));
+  MX.MX_PRESETS.forEach(p => sel.append(new Option(`${p.name}: ${p.description}`, p.name)));
+  const putAll = m => { const a = MX.mxAt(r); if (m) MX.mxWrite(r, m); else MX.mxClear(r); for (let i = 0; i < MX.mxLen(r); i++) ed.dirty.set(a + i, true); edFlush(); edRender(); };
+  sel.onchange = () => { if (sel.value) putAll(MX.mxPreset(sel.value)); };
+  const rnd = el('button', 'ghost', 'Random'); rnd.onclick = () => putAll(MX.mxRandom(Date.now(), 1));
+  const clr = el('button', 'ghost', 'Clear'); clr.onclick = () => putAll(null);
+  tools.append(sel, rnd, clr);
+  wrap.append(head, tools);
+  const cards = el('div', 'cards'), redo = () => { head.lastChild.textContent = MX.mxDescribe(r).replace(/^Mod matrix: ?/, ''); };
+  for (let k = 0; k < 4; k++) {
+    const o = 2 + 4 * k;
+    cards.append(card(`Route ${k + 1}`, 'var(--grn)', [knob('Source', LIST(MXF(o, 0, 5, 0, 18), MX.MX_SOURCES), redo), knob('Destination', LIST(MXF(o + 1, 0, 4, 0, 9), MX.MX_DESTS), redo),
+      knob('Amount %', MXF(o + 2, 0, 8, -100, 100, true), redo), knob('Curve', LIST(MXF(o, 5, 3, 0, 4), MX.MX_CURVES), redo),
+      knob('Element', LIST(MXF(o + 3, 0, 3, 0, 4), ['Every', '1', '2', '3', '4']), redo), knob('Operator', LIST(MXF(o + 3, 3, 3, 0, 6), ['Every', 'OP1', 'OP2', 'OP3', 'OP4', 'OP5', 'OP6']), redo),
+      knob('Smooth', LIST(MXF(o + 1, 4, 4, 0, 15), MX.MX_SMOOTH), redo)]));
+  }
+  cards.append(card('Tempo LFOs (PLAY\'s tempo, or MIDI clock)', 'var(--blu)', [0, 1].flatMap(k => [knob(`LFO ${k + 1} rate`, LIST(MXF(18 + k, 0, 4, 0, 13), MX.MX_DIVS), redo),
+    knob(`LFO ${k + 1} shape`, LIST(MXF(18 + k, 4, 3, 0, 5), MX.MX_SHAPES), redo), knob(`LFO ${k + 1} restart`, LIST(MXF(18 + k, 7, 1, 0, 1), ['Off', 'At each note']), redo)])));
+  if (MX.mxLen(r) === 57) for (let k = 0; k < 2; k++) {
+    const o = 20 + 18 * k;
+    const rows = [knob('Length', MXF(o, 0, 4, 1, 16, false, 1), redo), knob('Rate', LIST(MXF(o + 1, 0, 8, 0, 13), MX.MX_DIVS), redo), knob('Glide', LIST(MXF(o, 7, 1, 0, 1), ['Off', 'On']), redo)];
+    for (let j = 0; j < 16; j++) rows.push(knob(`Step ${j + 1}`, MXF(o + 2 + j, 0, 8, -100, 100, true), redo));
+    cards.append(card(`Lane ${'AB'[k]}`, 'var(--amb)', rows));
+  } else cards.append(card('Lanes', 'var(--amb)', [el('p', 'edsub', 'A 4FM mono voice has no room for step lanes: its routes and tempo LFOs work as in any voice.')]));
+  wrap.append(cards);
+  return wrap;
+}
 function card(title, color, rows) { const c = el('div', 'card'), h = el('h4'); const q = el('span', 'sq'); q.style.background = color; h.append(q, title); c.append(h, ...rows); return c; }
 const LFOW = ['Triangle', 'Saw down', 'Saw up', 'Square', 'Sine', 'Sample & hold'];
 const FLTM = ['Through', 'Low-pass', 'High-pass'];
@@ -1103,6 +1148,7 @@ function edRender() {
   cards.append(fxCard(r, 11, edSend));
   b.append(cards);
   if (r[0] === 10) { b.append(drumTable(r)); return; }
+  if (fwAtLeast(27)) b.append(matrixCards(r));
   /* the elements */
   const els = LIB.elementOffsets(r);
   if (ed.el >= els.length) ed.el = 0;

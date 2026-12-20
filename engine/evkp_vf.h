@@ -46,6 +46,7 @@ int evkp_mx_valid(const uint8_t* rec, uint32_t size);
 void evkp_mx_init(uint8_t* rec, uint32_t size);
 void evkp_mx_seal(uint8_t* rec, uint32_t size);
 int evkp_mx_read(const uint8_t* rec, uint32_t size, evkp_matrix* m);
+void evkp_mx_carry(const uint8_t* old, uint8_t* rec);   /* a voice's matrix, kept through a change of mode (old: the voice before) */
 extern const uint8_t evkp_mx_empty[EVKP_MX_LONG];   /* an empty block, as evkp_mx_init writes it (before its check byte) */
 /* voice k's name (10 characters, no end mark) and kind (the SY77's voice mode byte: 0-9, 10 drum set) */
 const uint8_t* evkp_vf_voice_name(const uint8_t* image, int k);

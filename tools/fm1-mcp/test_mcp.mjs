@@ -17,7 +17,7 @@ const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabiliti
 ok(init.result.serverInfo.name === 'evenkeel-fm1' && /set_parameters/.test(init.result.instructions), 'initialize: the server and its instructions');
 srv.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
 const tl = await rpc('tools/list', {});
-ok(tl.result.tools.length === 15, `tools/list: ${tl.result.tools.map(t => t.name).join(', ')}`);
+ok(tl.result.tools.length === 16, `tools/list: ${tl.result.tools.map(t => t.name).join(', ')}`);
 let r = await tool('fm1_status');
 console.log(r.text.split('\n').map(l => '    ' + l).join('\n'));
 ok(!r.err && /Evenkeel FM1 0\.9\.\d+/.test(r.text) && /Voice mode: Internal A1/.test(r.text) && /PLAY: off/.test(r.text), 'fm1_status: voice mode, PLAY off');
@@ -97,6 +97,25 @@ r = await tool('set_parameters', { changes: [{ id: 'master', settings: true, val
 r = await tool('undo'); r = await tool('undo'); r = await tool('fm1_status'); ok(/PLAY: off \(kind Hold\), 120 bpm/.test(r.text), 'undo twice: PLAY as it was');
 r = await tool('set_parameters', { changes: [{ id: 'play.on', settings: true, value: 1 }, { id: 'main.volume', value: 3 }] }); ok(r.err && /separate calls/.test(r.text), 'settings and the voice in one call: refused');
 r = await tool('reference', { topic: 'play' }); ok(/Turing/.test(r.text), 'reference: play');
+/* (0.9.27) the mod matrix */
+r = await tool('select_voice', { bank: 'internal', slot: 'A1' });
+r = await tool('mod_matrix', { preset: 'tempo wob' }); console.log('    ' + r.text.replace(/\n/g, '\n    '));
+ok(!r.err && /Tempo wobble/.test(r.text) && /Tempo LFO1 -> Cutoff \+55%/.test(r.text) && /every 1\/8/.test(r.text), 'mod_matrix: a ready-made one, in words');
+r = await tool('describe_voice'); ok(/^Mod matrix: Tempo LFO1 -> Cutoff \+55%/m.test(r.text), 'describe_voice: the matrix');
+r = await tool('list_parameters', { search: 'route-1' }); ok(/mod-route-1\.source: Source = 15 \(Tempo LFO1\)/.test(r.text) && /mod-route-1\.amount: Amount % = 55/.test(r.text), 'list_parameters: route 1 as set');
+r = await tool('set_parameters', { changes: [{ id: 'mod-route-2.source', value: 'Lane A' }, { id: 'mod-route-2.destination', value: 'Pitch' }, { id: 'mod-route-2.amount', value: 100 },
+  { id: 'lane-a.length', value: 4 }, { id: 'lane-a-steps.step-2', value: 58 }, { id: 'lane-a-steps.step-3', value: 100 }], description: 'a fifth and an octave' });
+console.log('    ' + r.text.replace(/\n/g, '\n    '));
+ok(!r.err && /Source: None -> Lane A/.test(r.text) && /Length: 16 -> 4/.test(r.text), 'set: route 2 and lane A');
+r = await tool('describe_voice'); console.log('    ' + r.text.split('\n')[1]);
+ok(/Lane A -> Pitch \+100%/.test(r.text) && /Lane A: 4 steps of 1\/16: 0 58 100 0/.test(r.text), 'read back from the FM-1: route 2, lane A (4 steps)');
+r = await tool('set_parameters', { changes: [{ id: 'mode', value: '2FM+2WM' }] }); r = await tool('describe_voice');
+ok(/Tempo LFO1 -> Cutoff \+55%/.test(r.text) && /Lane A -> Pitch/.test(r.text), 'a new voice mode keeps the matrix');
+r = await tool('undo'); r = await tool('undo'); r = await tool('describe_voice'); ok(/Mod matrix: Tempo LFO1 -> Cutoff \+55%\./.test(r.text), 'undo twice: the ready-made one alone');
+r = await tool('mod_matrix', { random: 1 }); ok(!r.err && /random/.test(r.text), 'a random one');
+r = await tool('mod_matrix', { clear: true }); ok(/nothing routed/.test(r.text), 'cleared');
+r = await tool('mod_matrix', { preset: 'nope' }); ok(r.err && /Tempo wobble/.test(r.text), 'an unknown one: the list');
+r = await tool('reference', { topic: 'matrix' }); ok(/12 semitones/.test(r.text) && /Trance gate/.test(r.text), 'reference: matrix');
 console.log(failed ? `${failed} FAILED` : 'all ok');
 srv.stdin.end();
 process.exit(failed ? 1 : 0);

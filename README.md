@@ -154,6 +154,29 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
 
+## 0.9.27: a mod matrix and step lanes in each voice; MIDI clock (20 Dec 2026)
+- **Mod matrix** (desktop Evenkeel's, smaller): 4 routes from a source (the LFOs and EGs, velocity, key, the wheels,
+  aftertouch, breath, foot, expression, bend, random, 2 tempo LFOs, 2 step lanes) to a destination (pitch, operator
+  level, cutoff, resonance, level, pan, LFO speed, vibrato, tremolo), with a curve, an element and operator, and
+  smoothing; 2 tempo LFOs (4 bars to 1/32, six shapes, on the beat or restarting at each note); 2 step lanes of up to
+  16 steps, jumping or gliding. Desktop Evenkeel's ranges and source and destination numbers (feedback and the effects
+  sends left out).
+- In the voice's record, where the SY77 keeps nothing: 57 bytes at 1216 (`evkp_mx_*` in `engine/evkp_vf.h`: a mark,
+  the routes, the LFOs, the lanes, a check byte), or 21 at 1354 in a 4FM mono voice (its fourth element fills the
+  record to there: no lanes). So it's stored, copied, backed up and auditioned with the voice, kept through a change of
+  voice mode, and left out of SY77 files; a voice without one (every voice so far) plays exactly as before.
+- On the FM-1: LFO, then LFO again for each route, the tempo LFOs and the lanes. On the page: Edit's Mod matrix, with
+  16 ready-made ones (`web/installer/mxpresets.js`), Random and Clear. The assistant: every setting by name, and
+  `mod_matrix` (ready-made, random, clear).
+- **MIDI clock** in (USB and the TRS jack): its tempo for the lanes, the tempo LFOs and PLAY; its Start sets the beat
+  to the start. Half a second without it, PLAY's tempo again.
+- Costs: the app 8.1 KB larger (14.5 KB left), RAM 3.6 KB (11.3 KB left); 4 routes on 8 notes about 5% more of the
+  processor (measured on a computer). The sounds are the same: no need to send them again.
+- Checked: the gold renders (576 exact), `firmware/tests/mxtest.c` (the lanes on the eighths at 120 and 60 bpm,
+  velocity to level, MIDI clock at 100 bpm, the 4FM mono block), the panel pages driven as the FM-1 drives them, the
+  emulator (a tempo LFO swelling on the quarter notes), the page's Edit tab against the simulated FM-1, `test_mcp.mjs`
+  and `test_install.mjs`.
+
 ## 0.9.26: the assistant gets multis and the FM-1's own settings (20 Dec 2026)
 - The FM-1's settings (GLO, PLAY, the global effects rack) read and changed live from USB, applied the way the panel
   applies them (page command 0x7B ops 15 and 16; `evkp_ui_settings_write`). Not the bytes the firmware keeps for

@@ -2,6 +2,8 @@
 // Evenkeel FM1 - what the settings do, for the MCP server's assistant: the reference topics and a line for each kind
 // of setting (by its page and name, as the FM-1's panel names them).
 
+import { MX_PRESETS } from '../../web/installer/mxpresets.js';
+const MX_PRESETS_TEXT = MX_PRESETS.map(p => `"${p.name}" (${p.description})`).join('; ');
 export const REFERENCE = {
   voice: `A voice has a mode and 1, 2 or 4 elements (or is a drum set):
 - Modes: 1FM/2FM/4FM mono (one note at a time), 1FM/2FM poly, 1WM/2WM/4WM poly (sample elements, "WM"/"AWM"), 1FM+1WM, 2FM+2WM, drum set. Four-element voices cost the most voices and processor.
@@ -46,6 +48,13 @@ export const REFERENCE = {
 - play.on turns it on or off; play.kind: Hold (notes held until the next), Arpeggio, Turing (a looping random melody, length steps, change % how often a step changes, on a scale and key), Markov (learns the notes you play and wanders through them), Chords (each key plays a chord in the scale and key).
 - play.tempo (bpm), play.rate (1/4 to 1/32), play.gate (how much of each step sounds); arpeggio.order, play.octaves, arpeggio.latch (keeps going after the keys are let go), play.chord.
 - It plays from held notes: play_notes with long durations (a chord held 4-8 s) to hear an arpeggio or a pattern, and ask the person.`,
+  matrix: `The mod matrix (a voice's, Evenkeel FM1 0.9.27 or later): 4 routes, each a source, a destination, an amount (-100..100 % of the destination's range), a curve, an element (or every), an operator (or every) and a smoothing time.
+- Sources: Main LFO, Sub LFO, Pitch EG, Filter EG, Velocity, Key, Mod wheel, Wheel 2, Aftertouch, Breath, Foot, Expression, Bend, Random (per note), Tempo LFO1/2 (sine, triangle, saws, square, sample and hold, 4 bars to 1/32, on the beat or restarting at each note), Lane A/B (up to 16 steps of -100..100 on the beat, gliding or not).
+- Destinations and what 100% is: Pitch 12 semitones (an octave: a lane step of 58 is a fifth, 100 an octave), Op level 24 dB, Cutoff 64 steps, Resonance its whole range, Level 24 dB, Pan full left/right, LFO speed 4 times, Vibrato/Tremolo depth 127.
+- The beat: PLAY's tempo (settings: play.tempo), or MIDI clock from a DAW while it comes.
+- Ids: mod-route-1.source, .destination, .amount, .curve, .element, .operator, .smooth (routes 1-4); tempo-lfos.lfo-1-rate, lfo-1-shape, lfo-1-restart (and 2); lane-a.length, .rate, .glide; lane-a-steps.step-1 .. step-16 (and lane-b). A 4FM mono voice has no lanes; a drum set no matrix.
+- On the FM-1: the LFO button, pressed again for each route, the tempo LFOs and the lanes.
+- Ready-made (mod_matrix preset): ${MX_PRESETS_TEXT}.`,
   recipes: `Common changes:
 - Darker / mellower: lower the filters' cutoff, or lower the FM modulators' output levels (not the carriers').
 - Brighter / more bite: raise the modulators' levels or the cutoff; a little resonance.

@@ -307,6 +307,16 @@ void evkp_mx_init(uint8_t* rec, uint32_t size)
     for (int i = 0; i < n - 1; ++i) rec[at + i] = evkp_mx_empty[i];
     evkp_mx_seal(rec, size);
 }
+void evkp_mx_carry(const uint8_t* old, uint8_t* rec)
+{
+    if (!evkp_mx_valid(old, SIZE_B) || evkp_mx_at(rec, SIZE_B) < 0) return;
+    const uint8_t* a = old + evkp_mx_at(old, SIZE_B);
+    uint8_t* b = rec + evkp_mx_at(rec, SIZE_B);
+    evkp_mx_init(rec, SIZE_B);
+    for (int i = 2; i < 20; ++i) b[i] = a[i];
+    if (evkp_mx_len(old, SIZE_B) == EVKP_MX_LONG && evkp_mx_len(rec, SIZE_B) == EVKP_MX_LONG) for (int i = 20; i < 56; ++i) b[i] = a[i];
+    evkp_mx_seal(rec, SIZE_B);
+}
 int evkp_mx_read(const uint8_t* rec, uint32_t size, evkp_matrix* m)
 {
     zero(m, sizeof *m);

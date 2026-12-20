@@ -64,7 +64,7 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 18px;
 <body>
 <div class="wrap">
 
-<span class="chip">EVENKEEL FM1 0.9.26</span>
+<span class="chip">EVENKEEL FM1 0.9.27</span>
 <h1>Quick start and guide</h1>
 <p class="lede">Evenkeel FM1 turns the M-VAVE FM-1 into a six-operator FM and sample synth: voices of up to four elements,
 sixteen-part multis, effects, model synths, filter and mix pages and a hold, all on the FM-1's own keys, knobs and
@@ -78,6 +78,7 @@ You can always go back to stock: see <a href="#troubleshooting">If something goe
   <a href="#saving">Saving</a><a href="#multi">Multi mode</a><a href="#flt">Filters (FLT)</a><a href="#mix">Mix (MIX)</a><a href="#hold">Hold</a><a href="#flow">Signal flow (FLOW)</a>
   <a href="#midi">MIDI</a><a href="#emulator">Emulator keys</a><a href="#backup">Back up and update</a>
   <a href="#library">Library and Edit</a>
+  <a href="#matrix">Mod matrix</a>
   <a href="#sequencer">Sequencer</a>
   <a href="#assistant">Assistant</a>
   <a href="#troubleshooting">If something goes wrong</a>
@@ -330,9 +331,37 @@ You can always go back to stock: see <a href="#troubleshooting">If something goe
         <b>Scale 7th</b>) in the scale and key you set.</li>
       <li>The notes start with the FM-1's audio blocks (within 3 ms), and it works for MIDI notes too. In multi mode it
         plays the part the keys play.</li>
+      <li>MIDI clock (0.9.27): while a DAW or drum machine sends clock (USB or the TRS jack), PLAY takes its tempo. Half a
+        second without it, PLAY's own Tempo again.</li>
     </ul>
   </div>
 </div>
+
+<!-- ============================================================ matrix -->
+<h2 id="matrix"><span class="k" style="background:var(--grn)"></span>Mod matrix and step lanes (0.9.27)</h2>
+<p>Each voice can have a mod matrix of its own: four routes that move a setting from a source, two tempo LFOs and two
+16-step lanes that run on the beat. It's kept in the voice, stored with it and carried by backups and the Library (an
+SY77 file leaves it out).</p>
+<ul>
+  <li><b>Where</b>: press <span class="btn">LFO</span>, then <span class="btn">LFO</span> again for each section: the
+    element's LFO, <b>Mod route 1-4</b>, <b>Tempo LFOs</b>, <b>Lane A</b>, <b>Lane A steps</b>, <b>Lane B</b>, <b>Lane B
+    steps</b>. SELECT moves page by page.</li>
+  <li><b>A route</b>: <b>Source</b> (main or sub LFO, pitch or filter EG, velocity, key, mod wheel, wheel 2,
+    aftertouch, breath, foot, expression, bend, a random value per note, tempo LFO 1 or 2, lane A or B),
+    <b>Destination</b> (pitch, operator level, cutoff, resonance, level, pan, LFO speed, vibrato, tremolo),
+    <b>Amount %</b> (minus turns it round), <b>Curve</b>, and on its second page the <b>Element</b> and <b>Operator</b> it
+    moves (or every) and <b>Smooth</b> (a glide to new values, up to 2 s). 100% is: pitch an octave, levels 24 dB,
+    cutoff 64 steps, resonance all of it, pan hard over, LFO speed 4 times, vibrato and tremolo their full depth.</li>
+  <li><b>Tempo LFOs</b>: a rate from 4 bars to 1/32 (dotted and triplets too), a shape (sine, triangle, saws, square,
+    sample and hold), and <b>Restart</b> at each note or locked to the beat.</li>
+  <li><b>Step lanes</b>: up to 16 steps of -100 to +100 at a rate, jumping or gliding: a filter sequence, a gate, a
+    line of pitches on one held key (58 is a fifth, 100 an octave).</li>
+  <li><b>The beat</b>: PLAY's Tempo, or MIDI clock while it comes (its Start sets the lanes to their first step).</li>
+  <li>On the installer page, <b>Edit</b> shows the matrix with <b>Ready-made</b> ones (tempo wobble, trance gate,
+    filter sequence, gliding bassline, ping-pong pan and more), <b>Random</b> and <b>Clear</b>. The assistant can set it
+    too.</li>
+  <li>A 4FM mono voice has the routes and tempo LFOs but no room for the lanes; a drum set has no matrix.</li>
+</ul>
 
 <!-- ============================================================ flow -->
 <h2 id="flow"><span class="k" style="background:#48d8d0"></span>Signal flow (FLOW)</h2>

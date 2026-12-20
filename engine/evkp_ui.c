@@ -165,8 +165,8 @@ static const char* const kPans[64] = {"Center", "Right 6", "Right 5", "Right 4",
     "Vel W+EG N", "R&L 1", "R&L 2"};
 
 /* ------------------------------------------------------------------ the settings */
-enum { S_REC, S_SET, S_MODEL, S_SPEC };                                          /* where it lives */
-enum { E_RAW, E_B64, E_B128, E_SM3, E_SM4, E_U16, E_INV63, E_B31 };              /* how it's stored */
+enum { S_REC, S_SET, S_MODEL, S_SPEC, S_MTX };                                   /* where it lives (S_MTX: the voice's mod matrix block, evkp_mx_*) */
+enum { E_RAW, E_B64, E_B128, E_SM3, E_SM4, E_U16, E_INV63, E_B31, E_S8, E_M1 };  /* how it's stored (E_S8: a signed byte; E_M1: one less) */
 enum { F_NUM, F_SGN, F_NOTE, F_LIST, F_PCT, F_SHARE, F_CC, F_CCNUM, F_MICRO, F_PAN, F_WAVE, F_LFOHZ, F_SUBHZ, F_LFODELAY,
        F_SUBTIME, F_DEG, F_CUTOFF, F_ALG, F_CH, F_OMNI, F_DRIVE, F_FXP, F_COARSE, F_FINE, F_DELAY, F_BPM, F_MS, F_MS50, F_VOWEL,
        F_S128, F_OP_WAVE, F_FIXVEL, F_PLUS1, F_DRAWBAR, F_LEVEL127PCT, F_MPAN };
@@ -358,6 +358,36 @@ static const prm kPlayMarkov[] = {G("Change", 22, F_PCT, 0, 100, 0), GB("Scale",
     G("Octaves", 14, F_NUM, 1, 4, 0), {"Learned", S_SPEC, E_RAW, F_LIST, 0, 0, 1, SP_FORGET, 0, 1, kForget}};
 static const prm kPlayChords[] = {G("Chord", 27, F_LIST, 1, EVKP_CHORDS - 1, kChordNames + 1), GB("Scale", 26, 0, 4, kScaleNames, EVKP_SCALES),
     GB("Key", 26, 4, 4, kKeyNames, 12)};
+/* (0.9.27) the mod matrix (LFO pressed again: each route, the tempo LFOs, the step lanes), in the voice's matrix block
+   (evkp_vf.h: evkp_mx_*; offsets from its start). A voice without one reads as an empty one, and gets one when a
+   setting is first turned */
+static const char* const kMxSrc[EVKP_MXS_N] = {"None", "Main LFO", "Sub LFO", "Pitch EG", "Filter EG", "Velocity", "Key", "Mod wheel",
+    "Wheel 2", "Aftertouch", "Breath", "Foot", "Expression", "Bend", "Random", "Tempo LFO1", "Tempo LFO2", "Lane A", "Lane B"};
+static const char* const kMxDest[EVKP_MXD_N] = {"Off", "Pitch", "Op level", "Cutoff", "Resonance", "Level", "Pan", "LFO speed", "Vibrato", "Tremolo"};
+static const char* const kMxCurve[5] = {"Linear", "Slow start", "Fast start", "S-curve", "Stepped"};
+static const char* const kMxSmooth[16] = {"Off", "10 ms", "20 ms", "35 ms", "50 ms", "75 ms", "100 ms", "150 ms", "200 ms", "300 ms",
+    "450 ms", "600 ms", "800 ms", "1 s", "1.5 s", "2 s"};
+static const char* const kMxEl[5] = {"Every", "1", "2", "3", "4"};
+static const char* const kMxOp[7] = {"Every", "OP1", "OP2", "OP3", "OP4", "OP5", "OP6"};
+static const char* const kMxDiv[EVKP_MX_DIVS] = {"4 bars", "2 bars", "1 bar", "1/2", "1/4 dot", "1/4", "1/4 trip", "1/8 dot", "1/8",
+    "1/8 trip", "1/16 dot", "1/16", "1/16 trip", "1/32"};
+static const char* const kMxShape[6] = {"Sine", "Triangle", "Saw up", "Saw down", "Square", "S&H"};
+#define MX(l, o, sh, bits, f, lo, hi, list) {l, S_MTX, E_RAW, f, sh, bits, 1, o, lo, hi, list}
+#define MXR(k) {MX("Source", 2 + 4 * (k), 0, 5, F_LIST, 0, EVKP_MXS_N - 1, kMxSrc), MX("Destination", 3 + 4 * (k), 0, 4, F_LIST, 0, EVKP_MXD_N - 1, kMxDest), \
+    {"Amount %", S_MTX, E_S8, F_SGN, 0, 0, 1, 4 + 4 * (k), -100, 100, 0}, MX("Curve", 2 + 4 * (k), 5, 3, F_LIST, 0, 4, kMxCurve), \
+    MX("Element", 5 + 4 * (k), 0, 3, F_LIST, 0, 4, kMxEl), MX("Operator", 5 + 4 * (k), 3, 3, F_LIST, 0, 6, kMxOp), \
+    MX("Smooth", 3 + 4 * (k), 4, 4, F_LIST, 0, 15, kMxSmooth)}
+static const prm kMxRoute[EVKP_MX_ROUTES][7] = {MXR(0), MXR(1), MXR(2), MXR(3)};
+static const char* const kMxRouteTitle[EVKP_MX_ROUTES] = {"Mod route 1", "Mod route 2", "Mod route 3", "Mod route 4"};
+static const char* const kMxLaneTitle[2][2] = {{"Lane A", "Lane A steps"}, {"Lane B", "Lane B steps"}};
+static const prm kMxLfo[] = {MX("LFO 1 rate", 18, 0, 4, F_LIST, 0, EVKP_MX_DIVS - 1, kMxDiv), MX("LFO 1 shape", 18, 4, 3, F_LIST, 0, 5, kMxShape),
+    MX("LFO 2 rate", 19, 0, 4, F_LIST, 0, EVKP_MX_DIVS - 1, kMxDiv), MX("LFO 2 shape", 19, 4, 3, F_LIST, 0, 5, kMxShape),
+    MX("LFO 1 restart", 18, 7, 1, F_LIST, 0, 1, kOffOn), MX("LFO 2 restart", 19, 7, 1, F_LIST, 0, 1, kOffOn)};
+#define MXS(n, o) {"Step " #n, S_MTX, E_S8, F_SGN, 0, 0, 1, (o) + 1 + (n), -100, 100, 0}
+#define MXL(o) {{"Length", S_MTX, E_M1, F_NUM, 0, 4, 1, o, 1, 16, 0}, MX("Rate", (o) + 1, 0, 0, F_LIST, 0, EVKP_MX_DIVS - 1, kMxDiv), MX("Glide", o, 7, 1, F_LIST, 0, 1, kOffOn), \
+    MXS(1, o), MXS(2, o), MXS(3, o), MXS(4, o), MXS(5, o), MXS(6, o), MXS(7, o), MXS(8, o), MXS(9, o), MXS(10, o), MXS(11, o), \
+    MXS(12, o), MXS(13, o), MXS(14, o), MXS(15, o), MXS(16, o)}
+static const prm kMxLane[2][19] = {MXL(20), MXL(38)};
 /* (0.9.13: the ARP and SEQ pages gone; 0.9.24: the step sequencer itself, the songs being the page's; the settings'
    bytes for them stay, unused, so an older backup still restores) */
 /* multi mode: a part (58 + 7p of the multi's record) */
@@ -617,6 +647,12 @@ static void build(const evkp_ui* ui)
     if (mode == EVKP_BTN_LFO) {
         if (isFm(rec, e)) section("LFO", kFmLfo, N(kFmLfo), s + 233, 0);
         else section("LFO", kWmLfoB, N(kWmLfoB), s, 0);
+        /* (0.9.27) the voice's mod matrix: LFO again for each section */
+        if (evkp_mx_at(rec, 1376) >= 0) {
+            for (int k = 0; k < EVKP_MX_ROUTES; ++k) section(kMxRouteTitle[k], kMxRoute[k], 7, 0, 0);
+            section("Tempo LFOs", kMxLfo, N(kMxLfo), 0, 0);
+            if (evkp_mx_len(rec, 1376) == EVKP_MX_LONG) for (int k = 0; k < 2; ++k) { section(kMxLaneTitle[k][0], kMxLane[k], 3, 0, 0); section(kMxLaneTitle[k][1], kMxLane[k] + 3, 16, 0, 0); }
+        }
     }
     if (mode == EVKP_BTN_FLT) {             /* (0.9.13) the element's two filters, then their resonance and sensitivity */
         const int f0 = isFm(rec, e) ? s + 260 : s + 26;
@@ -729,6 +765,7 @@ static uint8_t* memOf(const evkp_ui* ui, const item* it)
         case S_REC: return baseOf(ui, it);
         case S_SET: return (uint8_t*)&ui->set;
         case S_MODEL: return (uint8_t*)modelSet(ui);
+        case S_MTX: return evkp_mx_valid(ui->rec, 1376) ? ui->rec + evkp_mx_at(ui->rec, 1376) : (uint8_t*)(uintptr_t)evkp_mx_empty;   /* (read only, until turned) */
         default: return 0;
     }
 }
@@ -750,6 +787,8 @@ static int decode(const prm* p, int raw)
         case E_SM4: return sm(raw, 4);
         case E_INV63: return 63 - raw;
         case E_B31: return raw - 31;
+        case E_S8: return (int8_t)raw;
+        case E_M1: return raw + 1;
         default: return p->src == S_SET && p->lo < 0 ? (int8_t)raw : raw;
     }
 }
@@ -762,6 +801,7 @@ static int encode(const prm* p, int v)
         case E_SM4: return v < 0 ? 16 | -v : v;
         case E_INV63: return 63 - v;
         case E_B31: return v + 31;
+        case E_M1: return v - 1;
         default: return v & (p->enc == E_U16 ? 0xffff : 0xff);
     }
 }
@@ -870,12 +910,14 @@ static void turn(evkp_ui* ui, const item* it, int steps)
         }
     }
     if (p->src == S_MODEL) modelOwn(ui);
+    if (p->src == S_MTX && !evkp_mx_valid(ui->rec, 1376)) { if (evkp_mx_at(ui->rec, 1376) < 0) return; evkp_mx_init(ui->rec, 1376); }
     uint8_t* mem = p->src == S_MODEL ? ui->rec + EVKP_MODEL_AT + 16 * modelElement(ui) + 2 : memOf(ui, it);
     if (!mem) return;
     const int raw = encode(p, nv);
     if (p->enc == E_U16) { mem[it->at] = (uint8_t)raw; mem[it->at + 1] = (uint8_t)(raw >> 8); }
     else if (p->bits) { const int m = ((1 << p->bits) - 1) << p->sh; mem[it->at] = (uint8_t)((mem[it->at] & ~m) | ((raw << p->sh) & m)); }
     else mem[it->at] = (uint8_t)raw;
+    if (p->src == S_MTX) evkp_mx_seal(ui->rec, 1376);
     if (p->src == S_SET && p->off == 29 && nv == 1) {
         /* the global rack, the first time: what's playing now, to start from */
         int empty = 1;
@@ -1763,6 +1805,7 @@ static void applyMode(evkp_ui* ui, int mode)
             at += sz;
         }
     }
+    evkp_mx_carry(old, ui->rec);                /* (0.9.27) the mod matrix, to where the new mode keeps it */
     ui->pendingMode = -1; ui->el = -1; ui->op = 0; ui->edited = 1;
     changed(ui, 1);
     popup(ui, "Voice mode", kVoiceModes[mode], 900);
