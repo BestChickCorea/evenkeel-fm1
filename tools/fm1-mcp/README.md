@@ -9,6 +9,13 @@ It needs an FM-1 running **Evenkeel FM1 0.9.23 or later**, plugged in over USB, 
 
 ## Set up
 
+The easy way, with the Claude desktop app: double-click **Evenkeel FM1.mcpb** (or Settings, Extensions, Install
+extension) and choose Install. It carries everything it needs. (It's a desktop extension, like desktop Evenkeel's
+Evenkeel.mcpb, not a plugin: the Plugins page's Upload doesn't take it.)
+
+`node make_mcpb.mjs OUT icon.png`, then `npm install --omit=dev` and zip OUT's contents as `Evenkeel FM1.mcpb`, builds
+it. By hand, instead:
+
 1. In this folder: `npm install` (it fetches one package, `@julusian/midi`, for USB MIDI).
 2. Add it to your assistant. For the Claude desktop app: Settings, Developer, Edit config, and add to
    `claude_desktop_config.json`:
