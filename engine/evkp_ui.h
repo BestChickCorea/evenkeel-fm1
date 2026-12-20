@@ -27,12 +27,12 @@ enum { EVKP_MEM_INTERNAL, EVKP_MEM_P1, EVKP_MEM_P2, EVKP_MEMS };
 enum { EVKP_SETTINGS_MAGIC = 0xE9 };
 typedef struct {
     uint8_t magic, velCurve, fixedVel, wheel2Cc, footCc, keysCh, rxCh, local, notesRx, progChange, device, master;
-    uint8_t arpMode, arpRate, arpOct, arpLatch, arpBpm, octave;
+    uint8_t arpMode, arpRate, arpOct, arpLatch, arpBpm, octave;   /* (0.9.25) PLAY: the kind, rate, octaves, on, tempo */
     int8_t transpose, fineTune;                               /* SCL's tuning page: the keys' note shift and fine tune */
-    uint8_t seqGate, seqClick, seqRecMode;   /* (unused since 0.9.24: the step sequencer's, removed) */
+    uint8_t seqGate, seqClick, seqRecMode;   /* (0.9.25) PLAY: gate %, the arpeggio's order and latch, change % (evkp_ui.c kPlay) */
     uint8_t playMode;                         /* 0 voice, 1 multi */
-    uint8_t multiMem, seqPattern, seqJob;
-    int8_t seqAmount;
+    uint8_t multiMem, seqPattern, seqJob;    /* (0.9.25) PLAY: the Turing machine's length; the scale and key */
+    int8_t seqAmount;                         /* (0.9.25) PLAY: the chord */
     uint8_t fxQuality;                        /* the effects: 0 Full, 1 Light, 2 Off (EVKP_FX_FULL ...), 3 Auto (0.9.7) */
     uint8_t fxGlobal;                         /* the effects from: 0 each voice's (and multi's) own, 1 the global rack */
     uint8_t globalFx[29];                     /* the global rack (as a voice's 29 effect bytes) */
@@ -59,7 +59,8 @@ typedef struct {
     void (*note)(void* user, int channel, int note, int velocity);   /* velocity 0: off (channel: the part, in multi mode) */
     /* play this multi (its record, 170 bytes, whose parts play voices of image) */
     void (*multi)(void* user, const uint8_t* image, uint32_t imageSize, const uint8_t* record, int full);
-    void (*settings)(void* user, const evkp_ui_settings* s);    /* GLO or ARP changed: apply */
+    void (*settings)(void* user, const evkp_ui_settings* s);    /* GLO or PLAY changed: apply */
+    void (*forget)(void* user);                                 /* (0.9.25) PLAY, Markov: forget what it learned */
     void (*stored)(void* user, int what);                       /* 1: Internal changed (keep it), 16: the settings */
     /* (0.9.17) FLOW's live picture: the output, every second sample, in a ring of EVKP_SCOPE_N (scopeAt: the count
        written so far) */
@@ -105,6 +106,8 @@ typedef struct {
     int8_t scopeQuiet;
     /* (0.9.18) GLO held: the page in large type; the large view's value on a turn (EVKP_ACCESS_BIGVIEW) */
     int8_t gloHeld, gloUsed, bigHold, bigK;
+    int8_t playHeld, playUsed;           /* (0.9.25) PLAY held: its page */
+    uint32_t playDownAt;
     uint32_t gloDownAt, bigUntil;
 } evkp_ui;
 

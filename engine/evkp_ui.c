@@ -17,8 +17,8 @@ enum {
 };
 static const uint32_t kKnob[4] = {0xf86848, 0xf8c038, 0x38d098, 0x48a8f8};
 static const uint32_t kModeColour[EVKP_BTNS] = {0xf86cb8, 0x80dc68, 0xf88c58, 0x58c8f8, 0xb084f8, 0xc8c8c8, 0xf0f0f0, 0xf85858,
-                                               0xf8c840, 0x40dc78, 0xf0f0f0, 0x48d8d0, 0xf0f0f0, 0xf0f0f0};
-static const char* const kModeName[EVKP_BTNS] = {"FX", "SCL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "FLT", "MIX", "", "FLOW", "", ""};
+                                               0xf8c840, 0x40dc78, 0xf8a048, 0x48d8d0, 0xf0f0f0, 0xf0f0f0};
+static const char* const kModeName[EVKP_BTNS] = {"FX", "SCL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "FLT", "MIX", "PLAY", "FLOW", "", ""};
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static int sm(int v, int bits) { const int mag = v & ((1 << bits) - 1); return ((v >> bits) & 1) ? -mag : mag; }
@@ -170,7 +170,7 @@ enum { E_RAW, E_B64, E_B128, E_SM3, E_SM4, E_U16, E_INV63, E_B31 };             
 enum { F_NUM, F_SGN, F_NOTE, F_LIST, F_PCT, F_SHARE, F_CC, F_CCNUM, F_MICRO, F_PAN, F_WAVE, F_LFOHZ, F_SUBHZ, F_LFODELAY,
        F_SUBTIME, F_DEG, F_CUTOFF, F_ALG, F_CH, F_OMNI, F_DRIVE, F_FXP, F_COARSE, F_FINE, F_DELAY, F_BPM, F_MS, F_MS50, F_VOWEL,
        F_S128, F_OP_WAVE, F_FIXVEL, F_PLUS1, F_DRAWBAR, F_LEVEL127PCT, F_MPAN };
-enum { SP_VMODE, SP_SAVETO, SP_LETTER, SP_CHAR, SP_DRUMKEY, SP_MPRESET, SP_PART, SP_MVOICE, SP_SAVEACT };
+enum { SP_VMODE, SP_SAVETO, SP_LETTER, SP_CHAR, SP_DRUMKEY, SP_MPRESET, SP_PART, SP_MVOICE, SP_SAVEACT, SP_FORGET };
 static const char* const kSaveAct[2] = {"Store the voice", "Empty the slot"};
 typedef struct {
     const char* label;
@@ -336,6 +336,28 @@ static const prm kGfxRev[] = {PL("Type", 26, kRevTypes, 41), P("Balance", 27, E_
     P("", 29, E_RAW, F_FXP, 0, 99), P("", 30, E_RAW, F_FXP, 0, 99)};
 static const prm kGfxRev2[] = {PL("Type", 32, kRevTypes, 41), P("Balance", 33, E_RAW, F_PCT, 0, 100),
     P("", 35, E_RAW, F_FXP, 0, 99), P("", 36, E_RAW, F_FXP, 0, 99)};
+/* (0.9.25) PLAY: what the keys play (evkp_arp.h), by the settings' old ARP and SEQ bytes: arpMode the kind, arpLatch on
+   (PLAY), arpRate, arpBpm, arpOct, seqGate (%), seqClick (the arpeggio's order, bits 0-2; its latch, bit 4; bit 7 these
+   set), seqRecMode the change (%), seqPattern the Turing machine's length, seqJob the scale (bits 0-3) and its key
+   (4-7), seqAmount the chord */
+static const char* const kPlayKinds[5] = {"Hold", "Arpeggio", "Turing", "Markov", "Chords"};
+static const char* const kPlayRates[6] = {"1/4", "1/8", "1/8 triplet", "1/16", "1/16 triplet", "1/32"};
+static const char* const kPlayOrder[5] = {"Up", "Down", "Up and down", "As played", "Random"};
+static const char* const kChordNames[EVKP_CHORDS] = {"None", "Major", "Minor", "7", "Maj 7", "Min 7", "Sus 2", "Sus 4", "Power", "Octave", "Scale triad", "Scale 7th"};
+static const char* const kScaleNames[EVKP_SCALES] = {"Chromatic", "Major", "Minor", "Dorian", "Mixolydian", "Pent. major", "Pent. minor", "Blues", "Harm. minor", "Whole tone"};
+static const char* const kKeyNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+static const char* const kForget[2] = {"Keep", "Forget it"};
+#define GB(l, o, sh, bits, list, n) {l, S_SET, E_RAW, F_LIST, sh, bits, 1, o, 0, (n) - 1, list}
+static const prm kPlay[] = {G("Kind", 12, F_LIST, 0, 4, kPlayKinds), G("Tempo", 16, F_BPM, 40, 240, 0), G("Rate", 13, F_LIST, 0, 5, kPlayRates),
+    G("Gate", 20, F_PCT, 5, 100, 0)};
+static const prm kPlayArp[] = {GB("Order", 21, 0, 3, kPlayOrder, 5), G("Octaves", 14, F_NUM, 1, 4, 0), GB("Latch", 21, 4, 1, kOffOn, 2),
+    G("Chord", 27, F_LIST, 0, EVKP_CHORDS - 1, kChordNames)};
+static const prm kPlayTuring[] = {G("Change", 22, F_PCT, 0, 100, 0), G("Length", 25, F_NUM, 2, 16, 0), GB("Scale", 26, 0, 4, kScaleNames, EVKP_SCALES),
+    GB("Key", 26, 4, 4, kKeyNames, 12), G("Octaves", 14, F_NUM, 1, 4, 0)};
+static const prm kPlayMarkov[] = {G("Change", 22, F_PCT, 0, 100, 0), GB("Scale", 26, 0, 4, kScaleNames, EVKP_SCALES), GB("Key", 26, 4, 4, kKeyNames, 12),
+    G("Octaves", 14, F_NUM, 1, 4, 0), {"Learned", S_SPEC, E_RAW, F_LIST, 0, 0, 1, SP_FORGET, 0, 1, kForget}};
+static const prm kPlayChords[] = {G("Chord", 27, F_LIST, 1, EVKP_CHORDS - 1, kChordNames + 1), GB("Scale", 26, 0, 4, kScaleNames, EVKP_SCALES),
+    GB("Key", 26, 4, 4, kKeyNames, 12)};
 /* (0.9.13: the ARP and SEQ pages gone; 0.9.24: the step sequencer itself, the songs being the page's; the settings'
    bytes for them stay, unused, so an older backup still restores) */
 /* multi mode: a part (58 + 7p of the multi's record) */
@@ -482,6 +504,17 @@ static void build(const evkp_ui* ui)
     nItems = nPages = 0; curWhere = W_VOICE;
     const uint8_t* rec = ui->rec;
     const int mode = ui->mode;
+    if (mode == EVKP_BTN_PLAY) {             /* (0.9.25) what the keys play: the kind, then its own settings */
+        section("Play", kPlay, 4, 0, 0);
+        switch (ui->set.arpMode) {
+            case 1: section("Arpeggio", kPlayArp, 4, 0, 0); break;
+            case 2: section("Turing machine", kPlayTuring, 5, 0, 0); break;
+            case 3: section("Markov", kPlayMarkov, 5, 0, 0); break;
+            case 4: section("Chords", kPlayChords, 3, 0, 0); break;
+            default: break;
+        }
+        return;
+    }
     if (mode == EVKP_BTN_GLO) { section("Keys", kGloKeys, 4, 0, 0); section("MIDI", kGloMidi, 4, 0, 0); section("Program change", kGloProg, 4, 0, 0); section("Effects", kGloFx, 3, 0, 0); section("USB and view", kGloAccess, 2, 0, 0); return; }
     if (mode == EVKP_BTN_SAVE) { section("Store", kStore, ui->multi ? 3 : 4, 0, 0); return; }
     if (ui->multi) {
@@ -784,12 +817,14 @@ static void changed(evkp_ui* ui, int full);
 static void multiChanged(evkp_ui* ui, int full);
 static void partChanged(evkp_ui* ui);
 static void setPlayMode(evkp_ui* ui, int multi);
+static void popup(evkp_ui* ui, const char* a, const char* b, uint32_t ms);
 static void setSpecial(evkp_ui* ui, int id, int v)
 {
     switch (id) {
         case SP_VMODE: ui->pendingMode = (int8_t)(v == ui->rec[0] ? -1 : v); break;
         case SP_SAVETO: ui->saveTo = (int8_t)v; break;
         case SP_SAVEACT: ui->saveEmpty = (int8_t)(v != 0); break;
+        case SP_FORGET: if (v && ui->h.forget) { ui->h.forget(ui->h.user); popup(ui, "Markov", "what it learned, forgotten", 900); } break;
         case SP_LETTER: ui->saveCursor = (int8_t)v; break;
         case SP_CHAR: ui->saveName[clampi(ui->saveCursor, 0, 19)] = (char)v; break;
         case SP_PART: ui->part = (int8_t)(v - 1); partChanged(ui); break;
@@ -851,6 +886,7 @@ static void turn(evkp_ui* ui, const item* it, int steps)
         if (ui->h.settings) ui->h.settings(ui->h.user, &ui->set);
         ui->storedFlags |= 16;
         if (p == &kGloProg[3]) setPlayMode(ui, nv);
+        if (p == &kPlay[0]) { build(ui); if (ui->page[(int)ui->mode] >= nPages) ui->page[(int)ui->mode] = 0; }   /* (another kind: its pages) */
     } else if (it->where != W_VOICE) { ui->medited = 1; multiChanged(ui, 0); }
     else {
         ui->edited = 1;
@@ -1163,7 +1199,10 @@ static void header(const evkp_ui* ui)
     }
     const int bat = ui->battery >= 0, right = bat ? 206 : 230;
     text(&font_head, 6 + cw + 9, 17, t, C_TEXT, (ui->set.arpLatch ? right - 34 : right) - 2);
-    if (ui->set.arpLatch) textR(&font_label, right, 17, "HOLD", kKnob[1]);     /* (0.9.13) HOLD on */
+    if (ui->set.arpLatch) {                  /* (0.9.25) PLAY on: which kind */
+        static const char* const tag[5] = {"HOLD", "ARP", "TURING", "MARKOV", "CHORDS"};
+        textR(&font_label, right, 17, tag[clampi(ui->set.arpMode, 0, 4)], kKnob[1]);
+    }
     if (bat) {                                                                 /* (0.9.17) the battery (101: on USB power) */
         rect(212, 8, 20, 11, C_LABEL); rect(213, 9, 18, 9, C_BG); rect(232, 11, 2, 5, C_LABEL);
         if (ui->battery > 100) {                                               /* a bolt: on USB power */
@@ -1784,21 +1823,30 @@ static int velocity(const evkp_ui* ui, int v)
 static const int8_t kWhite[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 static int whiteIndex(int key) { for (int i = 0; i < 16; ++i) if (kWhite[i] == key) return i; return -1; }
 
+/* (0.9.25) PLAY's settings, the first time (seqClick bit 7: set): Hold (as the button was), the arpeggio up, half gates, Turing 8 steps changing
+   10 %, C major */
+static void playDefaults(evkp_ui_settings* s)
+{
+    if (s->seqClick & 0x80) return;
+    s->arpMode = 0; s->seqClick = 0x80; s->seqGate = 50; s->seqRecMode = 10; s->seqPattern = 8; s->seqJob = 1; s->seqAmount = 0;
+}
 int evkp_ui_settings_migrate(evkp_ui_settings* s)
 {
-    if (s->magic == EVKP_SETTINGS_MAGIC) return 1;
+    if (s->magic == EVKP_SETTINGS_MAGIC) { playDefaults(s); return 1; }
     if (s->magic != 0xE8) return 0;
     uint8_t* b = (uint8_t*)s;
     for (unsigned i = 28; i < sizeof *s; ++i) b[i] = 0;      /* (0-27 as they were; the rest afresh) */
     s->magic = EVKP_SETTINGS_MAGIC;
     s->lastMem = EVKP_MEM_P1; s->lastK = 0;
+    playDefaults(s);
     return 1;
 }
 void evkp_ui_settings_defaults(evkp_ui_settings* s)
 {
     fill(s, 0, sizeof *s);
     s->magic = EVKP_SETTINGS_MAGIC; s->wheel2Cc = 13; s->footCc = 65; s->local = 1; s->progChange = 1; s->master = 100;
-    s->arpRate = 3; s->arpOct = 1; s->arpBpm = 120; s->seqClick = 1; s->seqGate = 50; s->multiMem = 16;
+    s->arpRate = 3; s->arpOct = 1; s->arpBpm = 120; s->multiMem = 16;
+    playDefaults(s);
     s->fxQuality = 3;                         /* (0.9.7) Auto */
 }
 void evkp_ui_init(evkp_ui* ui, const evkp_ui_host* host, uint16_t* fb, const evkp_ui_settings* settings)
@@ -1810,6 +1858,7 @@ void evkp_ui_init(evkp_ui* ui, const evkp_ui_host* host, uint16_t* fb, const evk
     if (ui->set.arpBpm < 40) ui->set.arpBpm = 120;
     ui->mode = EVKP_BTN_HOME; ui->el = -1; ui->pendingMode = -1; ui->mem = EVKP_MEM_P1;
     ui->octave = (int8_t)clampi((int8_t)ui->set.octave, -3, 3);
+    playDefaults(&ui->set);
     if (ui->set.seqGate < 5) ui->set.seqGate = 50;
     ui->mmem = (int8_t)clampi(ui->set.multiMem / 16, 0, EVKP_MEMS - 1); ui->mk = (int8_t)(ui->set.multiMem % 16);
     ui->battery = -1;
@@ -1915,6 +1964,16 @@ void evkp_ui_button(evkp_ui* ui, int b, int down)
         popup(ui, "Octave", t, 600);
         return;
     }
+    if (b == EVKP_BTN_PLAY) {
+        /* (0.9.25) PLAY: a tap turns what the keys play on or off (HOLD before: now one of its kinds); held, its page */
+        if (down) { ui->playHeld = 1; ui->playUsed = 0; ui->playDownAt = ui->ms; return; }
+        ui->playHeld = 0;
+        if (ui->playUsed) return;
+        ui->set.arpLatch = (uint8_t)!ui->set.arpLatch; ui->storedFlags |= 16;
+        if (ui->h.settings) ui->h.settings(ui->h.user, &ui->set);
+        popup(ui, kPlayKinds[clampi(ui->set.arpMode, 0, 4)], ui->set.arpLatch ? (ui->set.arpMode ? "on" : "on: notes sound on") : "off", 700);
+        return;
+    }
     if (b == EVKP_BTN_GLO) {
         /* (0.9.18) GLO: a press opens it, as before (on letting go); held, the page shown in large type (the knobs
            still turn it) until it's let go */
@@ -1923,13 +1982,7 @@ void evkp_ui_button(evkp_ui* ui, int b, int down)
         return;
     }
     if (!down) return;
-    if (b == EVKP_BTN_PLAY) {
-        /* (0.9.13) HOLD: notes sound on after the keys are let go, until a new chord (the sequencer's PLAY before) */
-        ui->set.arpLatch = (uint8_t)!ui->set.arpLatch;
-        if (ui->h.settings) ui->h.settings(ui->h.user, &ui->set);
-        popup(ui, "Hold", ui->set.arpLatch ? "on: notes sound on" : "off", 700);
-        return;
-    }
+
     if (b == EVKP_BTN_REC) { openMode(ui, EVKP_BTN_REC); return; }   /* (0.9.17) FLOW: the signal's way, and the sound live */
     openMode(ui, b);
 }
@@ -2037,7 +2090,7 @@ static void leds(evkp_ui* ui)
     } else
         for (int k = 0; k < EVKP_UI_KEYS; ++k) if (ui->keyDown[k]) l[EVKP_BTNS + k] = EVKP_LED_ON;
     if (ui->medited && ui->multi && m != EVKP_BTN_SAVE) l[EVKP_BTN_SAVE] = EVKP_LED_BLINK;
-    if (ui->set.arpLatch) { l[EVKP_BTN_PLAY] = EVKP_LED_ON; l[41] = EVKP_LED_ON; }   /* (0.9.13) HOLD on: PLAY and the transport light */
+    if (ui->set.arpLatch) { l[EVKP_BTN_PLAY] = EVKP_LED_ON; l[41] = EVKP_LED_ON; }   /* (0.9.25) PLAY on: its light and the transport's */
 }
 void evkp_ui_battery(evkp_ui* ui, int percent, int raw)
 {
@@ -2050,6 +2103,7 @@ void evkp_ui_tick(evkp_ui* ui, uint32_t ms)
     ui->ms = ms;
     if (ui->mode == EVKP_BTN_REC && ms - ui->flowAt >= 50u) { ui->flowAt = ms; ui->dirty = 1; }   /* (FLOW: 20 pictures a second) */
     if (hadPopup && (int32_t)(ui->popupUntil - ms) <= 0) { ui->popup[0][0] = 0; ui->dirty = 1; }
+    if (ui->playHeld && !ui->playUsed && ms - ui->playDownAt >= 400u) { ui->playUsed = 1; if (ui->mode != EVKP_BTN_PLAY) openMode(ui, EVKP_BTN_PLAY); }   /* (0.9.25) */
     if (ui->gloHeld && !ui->bigHold && ms - ui->gloDownAt >= 350u) { ui->bigHold = 1; ui->dirty = 1; }   /* (0.9.18) */
     if (ui->bigK >= 0 && (int32_t)(ui->bigUntil - ms) <= 0) { ui->bigK = -1; ui->dirty = 1; }
     if (ui->saveHeld && !ui->saveUsed && ms - ui->saveDownAt > 700) {

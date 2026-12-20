@@ -144,6 +144,29 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
 
+## 0.9.25: PLAY: hold, an arpeggiator, a Turing machine, a Markov chain, chords (19 Dec 2026)
+- **PLAY** (HOLD in 0.9.13-0.9.24): a tap turns what the keys play on or off; held, its page (the kind, tempo, rate,
+  gate, then the kind's own settings). The top bar says which is on. Off at power-on; the kind is kept.
+  - **Hold**, as HOLD was (the kind at first, so the button does what it did).
+  - **Arpeggio**: up, down, up and down, as played, random; 1-4 octaves; latch; each key made a chord first if one is
+    set.
+  - **Turing**: after Music Thing Modular's Turing Machine: a loop of 2-16 bits, its outgoing bit turned over by
+    chance (Change 0 %: locked), read as a note of the scale (10 scales, any key) over 1-4 octaves from the root (the
+    lowest key held, else the last one); the keys move it and don't sound.
+  - **Markov**: learns from what you play which pitch class follows which (12 x 12 counts) and plays on in that
+    manner, the octave nearest its last note around where you play; Change: how often any note of the scale instead;
+    Learned: Forget it.
+  - **Chords**: each key a chord: major, minor, 7, maj 7, min 7, sus 2, sus 4, power, octave, or the scale's own triad
+    or 7th chord on that degree.
+- The stepped kinds start their notes on the audio block's first sample, the block whole (what took the arpeggiator off
+  in 0.9.13 was splitting blocks at its steps): up to 2.9 ms late, the steps' spacing true on average. They cost what
+  the notes they play cost.
+- The settings' old ARP and SEQ bytes hold PLAY's (the layout unchanged; bit 7 of seqClick marks them set, so a backup
+  from before starts them at Hold, 1/16, 120 bpm, C major).
+- Checked: the engine (`gentest`: the arpeggio's order and its steps within a block of their time, a chord arpeggiated,
+  a locked Turing loop repeating in the scale, Markov playing back what it learned, the scale's 7th chord), the
+  emulator driven through PLAY's pages and each kind, the voices bit for bit as before (gold: 576 exact), HOLD ALL OK.
+
 ## 0.9.24: a sequencer on the installer page; the FM-1's own step sequencer gone (19 Dec 2026)
 - **Sequencer tab** (`web/installer/sequencer.js`, ported from desktop Evenkeel's `core/Sequence.cpp`, `SongPlayer.cpp`
   and the disk reader in `VoiceFileDisk.cpp`): the song on an SY77 or TG77 disk file (tracks 1-15, the pattern track

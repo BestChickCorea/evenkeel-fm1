@@ -98,6 +98,7 @@ int evkp_fm1_fx_quality_now(const evkp_fm1* f)
     const int q = f->settings.fxQuality;
     return q == 3 ? (f->fxAutoLight ? EVKP_FX_LIGHT : EVKP_FX_FULL) : q;
 }
+static void hostForget(void* user) { evkp_fm1* f = (evkp_fm1*)user; lock(f, 1); evkp_arp_forget(&f->arp); lock(f, 0); }
 static void hostSettings(void* user, const evkp_ui_settings* s)
 {
     evkp_fm1* f = (evkp_fm1*)user;
@@ -108,8 +109,19 @@ static void hostSettings(void* user, const evkp_ui_settings* s)
     if (s->fxQuality != 3) f->fxAutoLight = 0;
     evkp_fx_quality(&f->fx, evkp_fm1_fx_quality_now(f));
     evkp_fm1_fx_refresh(f);                 /* (the global rack switched on or off, or edited) */
-    /* (0.9.13: no arpeggio modes, only HOLD, the latch with the mode off; the sequencer gone from the panel) */
-    evkp_arp_set(&f->arp, &f->synth, EVKP_ARP_OFF, s->arpRate, s->arpOct ? s->arpOct : 1, (float)(s->arpBpm ? s->arpBpm : 120), 0.5f, s->arpLatch);
+    /* (0.9.25) PLAY: what the keys play, on (arpLatch) or straight through */
+    int gen = EVKP_GEN_PASS, order = EVKP_ARP_OFF, latch = 0;
+    if (s->arpLatch) switch (s->arpMode) {
+        case 0: latch = 1; break;                                                      /* Hold */
+        case 1: gen = EVKP_GEN_ARP; order = EVKP_ARP_UP + (s->seqClick & 7) % 5; latch = (s->seqClick >> 4) & 1; break;
+        case 2: gen = EVKP_GEN_TURING; break;
+        case 3: gen = EVKP_GEN_MARKOV; break;
+        case 4: gen = EVKP_GEN_CHORDS; break;
+        default: break;
+    }
+    evkp_arp_set(&f->arp, &f->synth, order, s->arpRate, s->arpOct ? s->arpOct : 1, (float)(s->arpBpm ? s->arpBpm : 120),
+                 (float)(s->seqGate >= 5 ? s->seqGate : 50) / 100.f, latch);
+    evkp_arp_gen(&f->arp, &f->synth, gen, gen == EVKP_GEN_CHORDS && !s->seqAmount ? 1 : s->seqAmount, s->seqJob & 15, s->seqJob >> 4, s->seqRecMode, s->seqPattern);
     lock(f, 0);
 }
 static void hostStored(void* user, int what) { (void)user; (void)what; }
@@ -129,7 +141,7 @@ void evkp_fm1_init(evkp_fm1* f, float sr, const uint8_t* rom, uint32_t romBytes,
     for (int m = 0; m < EVKP_MEMS; ++m) { h.images[m] = images[m]; h.sizes[m] = sizes[m]; }
     h.rom = rom; h.romBytes = romBytes;
     h.scope = f->scope; h.scopeAt = &f->scopeAt;
-    h.user = f; h.voice = hostVoice; h.multi = hostMulti; h.note = hostNote; h.settings = hostSettings; h.stored = hostStored;
+    h.user = f; h.voice = hostVoice; h.multi = hostMulti; h.note = hostNote; h.settings = hostSettings; h.forget = hostForget; h.stored = hostStored;
     evkp_ui_init(&f->ui, &h, fb, 0);
     f->settings = f->ui.set;
 }
@@ -154,7 +166,7 @@ void evkp_fm1_settings(evkp_fm1* f, const evkp_ui_settings* given)
     f->ui.set = *s; f->ui.octave = (int8_t)s->octave;
     f->ui.mmem = (int8_t)(s->multiMem / 16 % EVKP_MEMS); f->ui.mk = (int8_t)(s->multiMem % 16);
     if (f->ui.set.seqGate < 5) f->ui.set.seqGate = 50;
-    f->ui.set.arpMode = 0; f->ui.set.arpLatch = 0; m.arpMode = 0; m.arpLatch = 0;    /* (HOLD starts off at power-on) */
+    f->ui.set.arpLatch = 0; m.arpLatch = 0;    /* (PLAY starts off at power-on; its kind stays as chosen) */
     hostSettings(f, s); f->ui.dirty = 1;
 }
 void evkp_fm1_start(evkp_fm1* f, int state)
