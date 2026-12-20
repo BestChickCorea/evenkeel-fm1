@@ -34,6 +34,11 @@ typedef struct {
     int16_t scope[EVKP_SCOPE_N];         /* (0.9.17) the output for FLOW's live picture: every second sample (scopeAt: how many) */
     volatile uint32_t scopeAt;
     uint32_t scopePhase;
+    /* (0.9.27) MIDI clock: the last beat's 24 ticks' times (ms), how many, where the next goes, the tempo they make
+       (0: none coming), the ticks since Start, whether it runs, the last one's time */
+    uint32_t clkAt[24], clkTicks, clkLast;
+    uint8_t clkN, clkPos, clkRun;
+    float clkBpm;
 } evkp_fm1;
 
 /* images: Internal (wide, writable), Preset 1, Preset 2 (the SY77's layout; may be read only); fb: the panel's
@@ -45,6 +50,10 @@ void evkp_fm1_rom_swap(evkp_fm1* f, const uint8_t* swap, uint32_t bytes, const c
 void evkp_fm1_settings(evkp_fm1* f, const evkp_ui_settings* s);   /* kept settings, before evkp_fm1_start */
 void evkp_fm1_start(evkp_fm1* f, int state);                      /* memory * 64 + slot */
 void evkp_fm1_midi(evkp_fm1* f, int status, int d1, int d2);      /* MIDI in (a channel message) */
+/* (0.9.27) MIDI clock in (0xF8 a tick, 0xFA start, 0xFB continue, 0xFC stop; 0: only the time passing, called now and
+   then), ms the platform's milliseconds: while ticks come, the beat (the mod matrix's tempo LFOs and lanes) and PLAY
+   take their tempo, and after Start the beat follows them; half a second without one, PLAY's tempo again */
+void evkp_fm1_clock(evkp_fm1* f, int status, uint32_t ms);
 void evkp_fm1_render(evkp_fm1* f, int n);                         /* n <= EVKP_FM1_BLOCK into outL / outR */
 /* the same in two halves, for a platform that runs them on two cores (the effects a block behind): the voices into
  * four group buffers (group 1 L R, group 2 L R), then the effects and the master gain from them into outL / outR.

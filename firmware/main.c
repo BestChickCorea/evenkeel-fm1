@@ -1102,8 +1102,9 @@ static void app_main(void)
             if (st >= 0x80u && st < 0xF0u) {
                 evkp_fm1_midi(&fm1, (int)st, (int)((pkt >> 16) & 0x7Fu), (int)((pkt >> 24) & 0x7Fu));
                 if (src == 2u && (st & 0xF0u) != 0xC0u) keys_send((int)st, (int)((pkt >> 16) & 0x7Fu), (int)((pkt >> 24) & 0x7Fu));   /* (0.9.24) the TRS jack's notes too */
-            }
+            } else if (st >= 0xF8u) evkp_fm1_clock(&fm1, (int)st, now);   /* (0.9.27) MIDI clock */
         }
+        evkp_fm1_clock(&fm1, 0, now);
         if (midi_usb_lost) { midi_usb_lost = 0; audio_lock(1); evkp_all_off(&fm1.synth); audio_lock(0); }   /* (0.9.18) the keyboard's notes, let go */
         if (midi_in_overflow) { midi_in_overflow = 0; audio_lock(1); evkp_all_off(&fm1.synth); audio_lock(0); }
 

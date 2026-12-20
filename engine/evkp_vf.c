@@ -271,7 +271,74 @@ int evkp_vf_voice_record(const uint8_t* image, uint32_t imageSize, const uint8_t
             for (int j = 0; j < 12; ++j) q->modelSet[j] = t[2 + j];
             q->drive = (uint8_t)(t[14] & 127); q->crush = (uint8_t)(t[15] & 7); q->tap = (uint8_t)((t[15] >> 4) & 3);
         }
+    evkp_mx_read(r, size, &p->mx);              /* (0.9.27) the mod matrix */
     return 1;
+}
+
+/* ------------------------------------------------------------------ (0.9.27) the mod matrix in a voice's record */
+/* an empty block: nothing routed, the tempo LFOs a quarter note (sine), the lanes 16 steps of a sixteenth, all 0 */
+const uint8_t evkp_mx_empty[EVKP_MX_LONG] = {'M', 0x31, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 5,
+    15, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 15, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+int evkp_mx_at(const uint8_t* rec, uint32_t size)
+{
+    if (!rec || size < SIZE_B || rec[0] > 9) return -1;          /* (a wide record; not a drum set or an empty slot) */
+    return rec[0] == 2 ? EVKP_MX_AT4FM : EVKP_MX_AT;
+}
+int evkp_mx_len(const uint8_t* rec, uint32_t size) { const int at = evkp_mx_at(rec, size); return at < 0 ? 0 : at == EVKP_MX_AT4FM ? EVKP_MX_SHORT : EVKP_MX_LONG; }
+static uint8_t mxSum(const uint8_t* b, int n) { unsigned t = 0x5A; for (int i = 0; i < n; ++i) t += b[i]; return (uint8_t)t; }
+int evkp_mx_valid(const uint8_t* rec, uint32_t size)
+{
+    const int at = evkp_mx_at(rec, size), n = evkp_mx_len(rec, size);
+    if (at < 0) return 0;
+    const uint8_t* b = rec + at;
+    return b[0] == 'M' && b[1] == 0x31 && b[n - 1] == mxSum(b, n - 1);
+}
+void evkp_mx_seal(uint8_t* rec, uint32_t size)
+{
+    const int at = evkp_mx_at(rec, size), n = evkp_mx_len(rec, size);
+    if (at < 0) return;
+    rec[at] = 'M'; rec[at + 1] = 0x31;
+    rec[at + n - 1] = mxSum(rec + at, n - 1);
+}
+void evkp_mx_init(uint8_t* rec, uint32_t size)
+{
+    const int at = evkp_mx_at(rec, size), n = evkp_mx_len(rec, size);
+    if (at < 0) return;
+    for (int i = 0; i < n - 1; ++i) rec[at + i] = evkp_mx_empty[i];
+    evkp_mx_seal(rec, size);
+}
+int evkp_mx_read(const uint8_t* rec, uint32_t size, evkp_matrix* m)
+{
+    zero(m, sizeof *m);
+    for (int k = 0; k < 2; ++k) { m->lfo[k].div = 5; m->lane[k].len = 16; m->lane[k].div = 11; }
+    if (!evkp_mx_valid(rec, size)) return 0;
+    const uint8_t* b = rec + evkp_mx_at(rec, size);
+    int any = 0;
+    for (int k = 0; k < EVKP_MX_ROUTES; ++k) {
+        const uint8_t* x = b + 2 + 4 * k;
+        evkp_mxroute* r = &m->r[k];
+        r->src = (uint8_t)(x[0] & 31); r->curve = (uint8_t)((x[0] >> 5) & 7); r->dest = (uint8_t)(x[1] & 15); r->smooth = (uint8_t)(x[1] >> 4);
+        r->amount = (int8_t)x[2]; r->el = (uint8_t)(x[3] & 7); r->op = (uint8_t)((x[3] >> 3) & 7);
+        if (r->src >= EVKP_MXS_N) r->src = 0;
+        if (r->dest >= EVKP_MXD_N) r->dest = 0;
+        if (r->curve > 4) r->curve = 0;
+        if (r->el > 4) r->el = 0;
+        if (r->op > 6) r->op = 0;
+        any |= r->src && r->dest && r->amount;
+    }
+    for (int k = 0; k < 2; ++k) {
+        const uint8_t x = b[18 + k];
+        m->lfo[k].div = (uint8_t)mini(x & 15, EVKP_MX_DIVS - 1); m->lfo[k].shape = (uint8_t)mini((x >> 4) & 7, 5); m->lfo[k].retrig = (uint8_t)(x >> 7);
+    }
+    if (evkp_mx_len(rec, size) == EVKP_MX_LONG)
+        for (int k = 0; k < 2; ++k) {
+            const uint8_t* x = b + 20 + 18 * k;
+            evkp_mxlane* l = &m->lane[k];
+            l->len = (uint8_t)((x[0] & 15) + 1); l->glide = (uint8_t)(x[0] >> 7); l->div = (uint8_t)mini(x[1], EVKP_MX_DIVS - 1);
+            for (int j = 0; j < EVKP_MX_STEPS; ++j) { const int8_t v = (int8_t)x[2 + j]; l->step[j] = (int8_t)(v < -100 ? -100 : v > 100 ? 100 : v); }
+        }
+    m->on = (uint8_t)any;
+    return any;
 }
 
 int evkp_vf_multi(const uint8_t* image, uint32_t size, int k, evkp_multi* out)

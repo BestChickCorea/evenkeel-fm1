@@ -121,10 +121,44 @@ static void hostSettings(void* user, const evkp_ui_settings* s)
     }
     evkp_arp_set(&f->arp, &f->synth, order, s->arpRate, s->arpOct ? s->arpOct : 1, (float)(s->arpBpm ? s->arpBpm : 120),
                  (float)(s->seqGate >= 5 ? s->seqGate : 50) / 100.f, latch);
+    /* (0.9.27) the beat's tempo: MIDI clock's while it comes, else PLAY's */
+    if (f->clkBpm > 0.f) f->arp.bpm = f->clkBpm < 40.f ? 40.f : f->clkBpm > 240.f ? 240.f : f->clkBpm;
+    evkp_set_tempo(&f->synth, f->clkBpm > 0.f ? f->clkBpm : (float)(s->arpBpm ? s->arpBpm : 120));
     evkp_arp_gen(&f->arp, &f->synth, gen, gen == EVKP_GEN_CHORDS && !s->seqAmount ? 1 : s->seqAmount, s->seqJob & 15, s->seqJob >> 4, s->seqRecMode, s->seqPattern);
     lock(f, 0);
 }
 static void hostStored(void* user, int what) { (void)user; (void)what; }
+
+void evkp_fm1_clock(evkp_fm1* f, int st, uint32_t ms)
+{
+    if (!st) {                                  /* the clock gone quiet: PLAY's tempo again */
+        if (f->clkBpm > 0.f && ms - f->clkLast > 500u) { f->clkBpm = 0.f; f->clkN = 0; hostSettings(f, &f->settings); }
+        return;
+    }
+    if (st == 0xFA) { f->clkTicks = 0; f->clkRun = 1; lock(f, 1); evkp_set_beat(&f->synth, 0.0); lock(f, 0); return; }
+    if (st == 0xFB) { f->clkRun = 1; return; }
+    if (st == 0xFC) { f->clkRun = 0; return; }
+    if (st != 0xF8) return;
+    if (ms - f->clkLast > 500u) f->clkN = 0;    /* (a new stream: its first beat measured afresh) */
+    f->clkLast = ms;
+    float bpm = 0.f;
+    if (f->clkN >= 24 && ms != f->clkAt[f->clkPos]) bpm = 60000.f / (float)(ms - f->clkAt[f->clkPos]);   /* (24 ticks: one beat) */
+    f->clkAt[f->clkPos] = ms; f->clkPos = (uint8_t)((f->clkPos + 1) % 24);
+    if (f->clkN < 24) ++f->clkN;
+    lock(f, 1);
+    if (bpm >= 20.f && bpm <= 300.f) {
+        const int was = f->clkBpm > 0.f;
+        f->clkBpm = was ? f->clkBpm + (bpm - f->clkBpm) * 0.25f : bpm;
+        evkp_set_tempo(&f->synth, f->clkBpm);
+        f->arp.bpm = f->clkBpm < 40.f ? 40.f : f->clkBpm > 240.f ? 240.f : f->clkBpm;
+    }
+    if (f->clkRun) {                            /* the beat drawn towards the ticks' (a jump if far off) */
+        ++f->clkTicks;
+        const double want = (double)f->clkTicks / 24.0, d = want - f->synth.beat;
+        evkp_set_beat(&f->synth, d > 1.0 || d < -1.0 ? want : f->synth.beat + d * 0.5);
+    }
+    lock(f, 0);
+}
 
 void evkp_fm1_init(evkp_fm1* f, float sr, const uint8_t* rom, uint32_t romBytes, uint8_t* const images[3], const uint32_t sizes[3], uint16_t* fb)
 {

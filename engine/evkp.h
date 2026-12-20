@@ -100,6 +100,19 @@ typedef struct {
 } evkp_drumkey;
 
 enum { EVKP_DRUMKEYS = 61, EVKP_MAX_ELEMENTS = 4, EVKP_FX_BYTES = 29 };
+/* (0.9.27) the mod matrix (an Evenkeel addition, as desktop Evenkeel's, smaller): 4 routes from a source to a
+ * destination, 2 tempo LFOs and 2 step lanes on the beat (PLAY's tempo, or MIDI clock). Kept in the voice's record
+ * (evkp_vf.h: evkp_mx_*). Sources: EVKP_MXS_*; destinations: EVKP_MXD_* (desktop Evenkeel's numbers, 0-9) */
+enum { EVKP_MXS_NONE, EVKP_MXS_LFO, EVKP_MXS_SUB, EVKP_MXS_PEG, EVKP_MXS_FEG, EVKP_MXS_VEL, EVKP_MXS_KEY, EVKP_MXS_WHEEL,
+       EVKP_MXS_WHEEL2, EVKP_MXS_AFTER, EVKP_MXS_BREATH, EVKP_MXS_FOOT, EVKP_MXS_EXPR, EVKP_MXS_BEND, EVKP_MXS_RANDOM,
+       EVKP_MXS_TLFO1, EVKP_MXS_TLFO2, EVKP_MXS_LANEA, EVKP_MXS_LANEB, EVKP_MXS_N };
+enum { EVKP_MXD_OFF, EVKP_MXD_PITCH, EVKP_MXD_OPLEVEL, EVKP_MXD_CUTOFF, EVKP_MXD_RESO, EVKP_MXD_LEVEL, EVKP_MXD_PAN,
+       EVKP_MXD_LFOSPEED, EVKP_MXD_VIBRATO, EVKP_MXD_TREMOLO, EVKP_MXD_N };
+enum { EVKP_MX_ROUTES = 4, EVKP_MX_STEPS = 16, EVKP_MX_DIVS = 14 };
+typedef struct { uint8_t src, dest, curve, smooth, el, op; int8_t amount, pad; } evkp_mxroute;   /* el 0 every element, 1-4; op 0 every operator, 1-6 */
+typedef struct { uint8_t div, shape, retrig, pad; } evkp_mxlfo;                                  /* shape: sine, triangle, saw up, saw down, square, sample and hold */
+typedef struct { uint8_t len, div, glide, pad; int8_t step[EVKP_MX_STEPS]; } evkp_mxlane;        /* steps -100..100 */
+typedef struct { uint8_t on, pad[3]; evkp_mxroute r[EVKP_MX_ROUTES]; evkp_mxlfo lfo[2]; evkp_mxlane lane[2]; } evkp_matrix;
 typedef struct {
     char name[12];                                  /* 10 characters and a terminator */
     int8_t isDrumSet, mono, volume, numElements;
@@ -118,6 +131,7 @@ typedef struct {
     /* the voice's effects: the SY77's 29 bytes as stored (mode, Mod 1, Mod 2, Rev 1, Rev 2, stereo mix 1 and 2; see
        evkp_fx.h) */
     uint8_t fx[EVKP_FX_BYTES], pad3[3];
+    evkp_matrix mx;                                 /* (0.9.27) the mod matrix (mx.on 0: none, nothing of it runs) */
 } evkp_voice;
 
 /* ---- the synth ---- */
@@ -232,6 +246,11 @@ typedef struct {
     int8_t tap;                                 /* character: what the FM element hears (0 raw, 1 + drive/crush, 2 + filters) */
     float driveG, driveNorm, crushQ, crushInv;  /* the drive's gain and level match; the crush's steps (0: off) */
     float portaCents, portaDecay;               /* portamento: cents still to glide, and how that shrinks a control step */
+    /* (0.9.27) the mod matrix: each route's smoothed value, the note's random value, the beat it started on, and what
+       the routes make of the element's level (a gain), pan and main LFO speed */
+    float mxSm[EVKP_MX_ROUTES], mxRand, mxLevel, mxPan, mxRate;
+    double mxStart;
+    int8_t mxInit;
     /* the pool, and the savings */
     int8_t inUse, fBypass[2];
     float fLastIn[2];
@@ -288,6 +307,13 @@ typedef struct evkp_synth_ {
     uint32_t counter, rng;
     float dcX[4], dcY[4], dcR;
     uint32_t clock;                             /* samples rendered (the tonewheels keep their phase by it) */
+    /* (0.9.27) the beat the mod matrix's tempo LFOs and step lanes follow: beats (quarter notes) since the start, and
+       how many a second (PLAY's tempo, or MIDI clock's: evkp_set_tempo, evkp_set_beat) */
+    double beat;
+    float bps;
+    float mxMv[EVKP_PARTS][4];                  /* each part's tempo LFOs and lanes this chunk (mxMvAt: the clock + 1 they're for) */
+    uint32_t mxMvAt[EVKP_PARTS];
+    float mxCoef[16];                           /* each smoothing time's step, a control step (evkp_init) */
     uint32_t voiceGen;                          /* (0.9.12) bumped when a voice is edited under its notes (fmc) */
     evkp_model models[EVKP_WM_SLOTS];          /* the model engines' states, one a sample element slot */
     /* the single cycles (wave source 3) being played, decoded once: each a 512-sample cycle and its copies at half,
@@ -361,6 +387,9 @@ void evkp_take_stats(evkp_synth* s, evkp_stats* out);
  * on the device. */
 float evkp_load(const evkp_stats* st, float sampleRate);
 float evkp_effects_load(float effectNsPerSample);      /* the same for an effect's measured desktop cost */
+/* (0.9.27) the beat: its tempo (beats a minute) and, from MIDI clock, where it is (beats since the start) */
+void evkp_set_tempo(evkp_synth* s, float bpm);
+void evkp_set_beat(evkp_synth* s, double beat);
 /* For the panel: a setting in its units (LFO speed in Hz, delays in seconds, a filter's cutoff in Hz), and the wave
  * ROM's first entry for a wave number (24 bytes: number - 1, flags (4: a model engine), rate, root, gain, model type,
  * its twelve settings), or 0 */

@@ -41,6 +41,7 @@ static inline __attribute__((always_inline)) int clampi(int v, int a, int b) { r
 EVKP_HOT static float minf(float a, float b) { return a < b ? a : b; }
 static inline __attribute__((always_inline)) float maxf(float a, float b) { return a > b ? a : b; }
 static inline __attribute__((always_inline)) float floorf_(float x) { int i = (int)x; return (float)(i - ((float)i > x)); }
+static double floor_d(double x) { const int64_t i = (int64_t)x; return (double)(i - ((double)i > x)); }
 EVKP_HOT static float sin2pi(float p)                    /* sin(2 pi p), p any */
 {
     p -= floorf_(p);
@@ -262,13 +263,13 @@ static void lfoStart(evkp_lfo* l, int wave, float hz, float ph0, float delaySec,
     l->rng = seed ? seed : 1;
     l->held = rnd11(&l->rng);
 }
-EVKP_HOT static float lfoAdvance(evkp_lfo* l, int n)
+EVKP_HOT static float lfoAdvance(evkp_lfo* l, float n)
 {
-    l->phase += l->inc * (float)n;
+    l->phase += l->inc * n;
     if (l->phase >= 1.f) { l->phase -= floorf_(l->phase); if (l->wave == 5) l->held = rnd11(&l->rng); }
-    if (l->delayLeft > 0) l->delayLeft -= (float)n;
-    else if (l->decay) l->fade = maxf(0.f, l->fade - (float)n / l->fadeLen);
-    else l->fade = minf(1.f, l->fade + (float)n / l->fadeLen);
+    if (l->delayLeft > 0) l->delayLeft -= n;
+    else if (l->decay) l->fade = maxf(0.f, l->fade - n / l->fadeLen);
+    else l->fade = minf(1.f, l->fade + n / l->fadeLen);
     const float p = l->phase;
     float v;
     switch (l->wave) {
@@ -550,12 +551,143 @@ static void initOp(evkp_synth* s, evkp_opstate* o, const evkp_op* op, int note, 
     setStage(s, o, 0);
 }
 
+/* ------------------------------------------------------------------ (0.9.27) the mod matrix */
+static float mxHash(uint32_t x)                         /* -1..1 */
+{
+    x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16;
+    return (float)(x >> 8) / 8388608.f - 1.f;
+}
+static const float kMxDivBeats[EVKP_MX_DIVS] = {16.f, 8.f, 4.f, 2.f, 1.5f, 1.f, 2.f / 3.f, 0.75f, 0.5f, 1.f / 3.f, 0.375f, 0.25f, 1.f / 6.f, 0.125f};
+static const float kMxSmoothSec[16] = {0.f, 0.01f, 0.02f, 0.035f, 0.05f, 0.075f, 0.1f, 0.15f, 0.2f, 0.3f, 0.45f, 0.6f, 0.8f, 1.f, 1.5f, 2.f};
+static float mxShape(int shape, float p, uint32_t cycle)
+{
+    switch (shape) {
+        case 0: return sin2pi(p);
+        case 1: return p < 0.25f ? 4.f * p : p < 0.75f ? 2.f - 4.f * p : 4.f * p - 4.f;
+        case 2: return 2.f * p - 1.f;
+        case 3: return 1.f - 2.f * p;
+        case 4: return p < 0.5f ? 1.f : -1.f;
+        default: return mxHash(cycle * 2654435761u + 0x9e3779b9u);
+    }
+}
+/* a tempo LFO (which 0, 1) or a step lane (2, 3) at a beat (the shared ones worked out once a chunk a part: mxShared) */
+static float mxMover(const evkp_matrix* m, int which, double beat)
+{
+    if (which < 2) {
+        const evkp_mxlfo* l = &m->lfo[which];
+        const double t = beat / (double)kMxDivBeats[l->div < EVKP_MX_DIVS ? l->div : 5];
+        const double c = floor_d(t);
+        return mxShape(l->shape, (float)(t - c), (uint32_t)(int64_t)c + (uint32_t)which * 104729u);
+    }
+    const evkp_mxlane* l = &m->lane[which - 2];
+    const int len = l->len >= 1 && l->len <= EVKP_MX_STEPS ? l->len : EVKP_MX_STEPS;
+    const double t = beat / (double)kMxDivBeats[l->div < EVKP_MX_DIVS ? l->div : 11];
+    const double c = floor_d(t);
+    const int i = (int)(((int64_t)c % len + len) % len);
+    float v = (float)l->step[i] / 100.f;
+    if (l->glide) v += ((float)l->step[(i + 1) % len] / 100.f - v) * (float)(t - c);
+    return v;
+}
+/* a tempo LFO restarted at its note: beats since the note's start, in single precision (per note, every control
+   step: the FM-1's chip does doubles in software) */
+static float mxRetrig(const evkp_matrix* m, int which, float beats)
+{
+    const evkp_mxlfo* l = &m->lfo[which];
+    const float t = beats / kMxDivBeats[l->div < EVKP_MX_DIVS ? l->div : 5], c = floorf_(t);
+    return mxShape(l->shape, t - c, (uint32_t)(int)c + (uint32_t)which * 104729u);
+}
+static float mxShared(evkp_synth* s, int part, const evkp_matrix* m, int which)
+{
+    if (s->mxMvAt[part] != s->clock + 1u) {
+        for (int w = 0; w < 4; ++w) s->mxMv[part][w] = mxMover(m, w, s->beat);
+        s->mxMvAt[part] = s->clock + 1u;
+    }
+    return s->mxMv[part][which];
+}
+static float mxCurve(int curve, float v)
+{
+    const float sgn = v < 0.f ? -1.f : 1.f, x = minf(1.f, fabsf_(v));
+    float y = x;
+    switch (curve) {
+        case 1: y = x * x * x; break;
+        case 2: { const float u = 1.f - x; y = 1.f - u * u * u; break; }
+        case 3: y = x * x * (3.f - 2.f * x); break;
+        case 4: y = floorf_(x * 8.f + 1e-4f) / 8.f; break;
+        default: break;
+    }
+    return sgn * y;
+}
+typedef struct { float cents[6], db[6], cutoff, reso, pmd, amd; } mxOut;
+/* the routes for one element of one note this control step: what each source is now, through its curve and lag, onto
+   its destination (desktop Evenkeel's FmSynth::matrixFor, its ranges: pitch 12 semitones, levels 24 dB, the cutoff 64
+   steps, the resonance its whole range, pan full left or right, the LFO 4 times faster or slower, the depths 127) */
+static void mxRun(evkp_synth* s, evkp_elemstate* es, const evkp_part* P, const evkp_matrix* m, float lfoMain, float lfoSub, float pegLv, mxOut* o)
+{
+    float levelDb = 0.f, pan = 0.f, rate = 0.f;
+    for (int k = 0; k < EVKP_MX_ROUTES; ++k) {
+        const evkp_mxroute* r = &m->r[k];
+        if (!r->src || !r->dest || !r->amount) continue;
+        if (r->el && r->el != (int)(es->d - P->voice->elements) + 1) continue;
+        float v;
+        switch (r->src) {
+            case EVKP_MXS_LFO: v = lfoMain; break;
+            case EVKP_MXS_SUB: v = lfoSub; break;
+            case EVKP_MXS_PEG: v = pegLv / 64.f; break;
+            case EVKP_MXS_FEG: v = es->feg[0].lv / 64.f; break;
+            case EVKP_MXS_VEL: v = (float)es->velocity / 127.f; break;
+            case EVKP_MXS_KEY: v = clampf((float)(es->note - 60) / 36.f, -1.f, 1.f); break;
+            case EVKP_MXS_WHEEL: v = (float)P->cc[1] / 127.f; break;
+            case EVKP_MXS_WHEEL2: v = (float)P->cc[13] / 127.f; break;
+            case EVKP_MXS_AFTER: v = P->pressure; break;
+            case EVKP_MXS_BREATH: v = (float)P->cc[2] / 127.f; break;
+            case EVKP_MXS_FOOT: v = (float)P->cc[4] / 127.f; break;
+            case EVKP_MXS_EXPR: v = (float)P->cc[11] / 127.f; break;
+            case EVKP_MXS_BEND: v = P->bend; break;
+            case EVKP_MXS_RANDOM: v = es->mxRand; break;
+            case EVKP_MXS_TLFO1: case EVKP_MXS_TLFO2: {
+                const int w = r->src - EVKP_MXS_TLFO1;
+                v = m->lfo[w].retrig ? mxRetrig(m, w, (float)(s->beat - es->mxStart)) : mxShared(s, es->part, m, w);
+                break;
+            }
+            case EVKP_MXS_LANEA: case EVKP_MXS_LANEB: v = mxShared(s, es->part, m, 2 + r->src - EVKP_MXS_LANEA); break;
+            default: v = 0.f; break;
+        }
+        v = mxCurve(r->curve, v);
+        if (r->smooth) {
+            if (!es->mxInit) es->mxSm[k] = v;
+            else es->mxSm[k] += (v - es->mxSm[k]) * s->mxCoef[r->smooth & 15];
+            v = es->mxSm[k];
+        }
+        const float a = (float)(r->amount < -100 ? -100 : r->amount > 100 ? 100 : r->amount) / 100.f * v;
+        switch (r->dest) {
+            case EVKP_MXD_PITCH: for (int i = 0; i < 6; ++i) if (es->wm || !r->op || 6 - i == r->op) o->cents[i] += a * 1200.f; break;
+            case EVKP_MXD_OPLEVEL: if (es->wm) levelDb += a * 24.f; else for (int i = 0; i < 6; ++i) if (!r->op || 6 - i == r->op) o->db[i] += a * 24.f; break;
+            case EVKP_MXD_CUTOFF: o->cutoff += a * 64.f; break;
+            case EVKP_MXD_RESO: o->reso += a; break;
+            case EVKP_MXD_LEVEL: levelDb += a * 24.f; break;
+            case EVKP_MXD_PAN: pan += a; break;
+            case EVKP_MXD_LFOSPEED: rate += 2.f * a; break;
+            case EVKP_MXD_VIBRATO: o->pmd += a * 127.f; break;
+            case EVKP_MXD_TREMOLO: o->amd += a * 127.f; break;
+            default: break;
+        }
+    }
+    es->mxInit = 1;
+    es->mxLevel = levelDb == 0.f ? 1.f : db2amp(levelDb);
+    es->mxPan = pan;
+    es->mxRate = rate == 0.f ? 1.f : ex2(rate);
+}
+
 /* ------------------------------------------------------------------ an element's modulation */
 static void modStart(evkp_synth* s, evkp_elemstate* es, int n, int vel, float randomCents, int filterNote)
 {
     const evkp_element* e = es->d;
     const float sr = s->sr;
     es->note = n; es->velocity = vel;
+    /* (0.9.27) the mod matrix: nothing yet (a gain of 1, no pan, the LFO as set); the note's random value from where and
+       when it starts (not the synth's random numbers, which the voices without a matrix go on using as before) */
+    es->mxLevel = 1.f; es->mxPan = 0.f; es->mxRate = 1.f; es->mxInit = 0; es->mxStart = s->beat;
+    es->mxRand = mxHash(s->clock * 2654435761u + (uint32_t)n * 7919u + (uint32_t)(es - s->elems) * 104729u);
     es->keyOnCutoff = s->parts[(int)es->part].cutoffAdd;
     es->randCents = randomCents;
 #define RSD(rs) ((float)((rs) * clampi(n / 3 - 7, 0, 31)) / 8.f)
@@ -590,23 +722,30 @@ EVKP_HOT static void modUpdate(evkp_synth* s, evkp_elemstate* es)
     const evkp_element* e = es->d;
     const evkp_part* P = &s->parts[(int)es->part];
     const float sr = s->sr;
-    const float lfoMain = lfoAdvance(&es->lfo, CTRL), lfoSub = lfoAdvance(&es->sub, CTRL);
+    const float lfoMain = lfoAdvance(&es->lfo, (float)CTRL * es->mxRate), lfoSub = lfoAdvance(&es->sub, CTRL);
     es->lastLfo = lfoMain;
     const float pegLv = segAdvance(&es->peg, CTRL, sr);
+    /* (0.9.27) the mod matrix, when the voice has one */
+    const evkp_voice* const v = P->voice;
+    const int mx = v && v->mx.on && !v->isDrumSet;
+    mxOut M;
+    M.cutoff = M.reso = M.pmd = M.amd = 0.f;
+    if (mx) { for (int i = 0; i < 6; ++i) M.cents[i] = M.db[i] = 0.f; mxRun(s, es, P, &v->mx, lfoMain, lfoSub, pegLv, &M); }
     const float pegOct = pegLv * es->pegScaleOct / (pegLv > 0 ? 63.f : 64.f);
     const float subCents = (float)e->subPmd / 127.f * 1174.f * lfoSub;
-    const float pmd = clampf((float)e->lfoPmd + P->pmdAdd, 0.f, 127.f), amd = clampf((float)e->lfoAmd + P->amdAdd, 0.f, 127.f) / 127.f;
+    const float pmd = clampf((float)e->lfoPmd + P->pmdAdd + (mx ? M.pmd : 0.f), 0.f, 127.f), amd = clampf((float)e->lfoAmd + P->amdAdd + (mx ? M.amd : 0.f), 0.f, 127.f) / 127.f;
     const float uni = 0.5f * (lfoMain + 1.f);
     const float common = subCents + P->bendCents + es->randCents + es->portaCents;
     const int nOps = es->wm ? 1 : 6;
     for (int i = 0; i < nOps; ++i) {
         const evkp_op* o = &e->ops[i];
         const float pmCents = pmd / 127.f * kPitchSens[o->fmlpms & 7] / 255.f * 1200.f * lfoMain;
-        const float cents = pmCents + common + (o->pes ? pegOct * 1200.f : 0.f);
+        const float cents = pmCents + common + (o->pes ? pegOct * 1200.f : 0.f) + (mx ? M.cents[i] : 0.f);
         es->pitchRatio[i] = cents == 0.f ? 1.f : ex2(cents / 1200.f);
         const float sens = kAmpSens[o->FAMS & 7];
         const float am = 1.f - clampf(amd * sens * uni, 0.f, 1.f);
         es->amGain[i] = am * am * (1.f - P->egBias * sens);
+        if (mx && M.db[i] != 0.f) es->amGain[i] *= db2amp(M.db[i]);
     }
     es->portaCents *= es->portaDecay;
     const float fmd = minf(127.f, (float)e->lfoFmd + P->fmdAdd);
@@ -614,7 +753,7 @@ EVKP_HOT static void modUpdate(evkp_synth* s, evkp_elemstate* es)
     {
         static const float lnA[10] = {0.f, 0.3098f, 0.3755f, 0.4404f, 0.5057f, 0.5872f, 0.6847f, 0.7503f, 0.8480f, 0.9618f};
         static const float kk[10] = {1.833f, 1.256f, 1.165f, 1.053f, 0.953f, 0.840f, 0.741f, 0.637f, 0.534f, 0.426f};
-        const float r = clampf((float)e->resonance / 99.f, 0.f, 1.f) * 9.f;
+        const float r = clampf((float)e->resonance / 99.f + (mx ? M.reso : 0.f), 0.f, 1.f) * 9.f;
         const int i = r >= 8.f ? 8 : (int)r;
         const float f = r - (float)i;
         es->resRatio = ex2((lnA[i] + (lnA[i + 1] - lnA[i]) * f) * 1.442695041f);
@@ -626,7 +765,7 @@ EVKP_HOT static void modUpdate(evkp_synth* s, evkp_elemstate* es)
         const evkp_filter* p = &e->filter[f];
         es->fActive[f] = p->mode != 0;
         if (!es->fActive[f]) continue;
-        float c = (float)p->cutoff + es->keyScaleOff[f];
+        float c = (float)p->cutoff + es->keyScaleOff[f] + (mx ? M.cutoff : 0.f);
         if (p->control == 1) {
             const float sgn = e->filterLfoSens < 0 ? -1.f : 1.f;
             c += es->velShift + lfoMain * fmd / 127.f * (float)e->filterLfoSens / 7.f * 64.f
@@ -742,7 +881,7 @@ static inline __attribute__((always_inline)) float panPos(const evkp_synth* s, c
     const float lv = es->pan.lv;
     float pos = (lv >= 0 ? lv / 31.f : lv / 32.f) + es->panSrc;
     if (es->d->panSource == 2) pos += es->lastLfo * (float)es->d->panDepth / 127.f;
-    pos += es->lastLfo * P->panLfo + P->panBias;
+    pos += es->lastLfo * P->panLfo + P->panBias + es->mxPan;
     return clampf(pos, -1.f, 1.f);
 }
 static inline __attribute__((always_inline)) void panGains(float pos, float* l, float* r)
@@ -807,8 +946,13 @@ void evkp_init(evkp_synth* s, float sr, const uint8_t* rom, uint32_t romBytes)
     s->savings = 1;
     s->fmBlock = 1;
     s->rng = 22222;
+    s->bps = 2.f; s->beat = 0.0;                 /* (0.9.27) 120 beats a minute until told */
+    for (int i = 1; i < 16; ++i) s->mxCoef[i] = 1.f - ex2(-3.f * ((float)CTRL / s->sr) / kMxSmoothSec[i] * 1.442695041f);   /* (95% there in the time set) */
     s->dcR = ex2(-2.f * PI_F * 5.f / s->sr * 1.442695041f);
 }
+
+void evkp_set_tempo(evkp_synth* s, float bpm) { s->bps = clampf(bpm, 20.f, 300.f) / 60.f; }
+void evkp_set_beat(evkp_synth* s, double beat) { s->beat = beat; }
 
 static float ctrlValue(const evkp_part* P, int assign)
 {
@@ -1361,7 +1505,7 @@ static float (*volatile p_modFilter)(evkp_synth*, evkp_elemstate*, float) = modF
 __attribute__((noinline)) static void renderFm(evkp_synth* s, evkp_elemstate* es, float* restrict L, float* restrict R, int m, const float* restrict wmIn, float* restrict fmOut)
 {
     const evkp_part* P = &s->parts[(int)es->part];
-    const float gainOut = es->level * P->volume * P->gain * HEADROOM;
+    const float gainOut = es->level * es->mxLevel * P->volume * P->gain * HEADROOM;
     const int heard = (es->d->out & 3) != 0, skip = s->savings;
     s->stats.fmElementSamples += (uint32_t)m;
     float a0[6], da[6];
@@ -1469,7 +1613,7 @@ EVKP_HOT static int fmBlockable(const evkp_elemstate* es)
 EVKP_HOT __attribute__((noinline)) static void renderFmBlock(evkp_synth* s, evkp_elemstate* es, float* restrict L, float* restrict R, int m, const float* restrict wmIn, float* restrict fmOut)
 {
     const evkp_part* P = &s->parts[(int)es->part];
-    const float gainOut = es->level * P->volume * P->gain * HEADROOM;
+    const float gainOut = es->level * es->mxLevel * P->volume * P->gain * HEADROOM;
     const int heard = (es->d->out & 3) != 0, skip = s->savings;
     s->stats.fmElementSamples += (uint32_t)m;
     /* out[i][0]: operator i's last sample before the stretch (only read as feedback); out[i][1 + t]: its sample t */
@@ -1655,7 +1799,7 @@ EVKP_HOT __attribute__((noinline)) static void renderFmInt(evkp_synth* s, evkp_e
     (void)core;
 #endif
     const evkp_part* P = &s->parts[(int)es->part];
-    const float gainOut = es->level * P->volume * P->gain * HEADROOM;
+    const float gainOut = es->level * es->mxLevel * P->volume * P->gain * HEADROOM;
     const int heard = (es->d->out & 3) != 0, skip = s->savings;
     s->stats.fmElementSamples += (uint32_t)m;
     int32_t out[6][FMB], acc[FMB], noise[FMB], wm[FMB];
@@ -1851,7 +1995,7 @@ EVKP_HOT __attribute__((noinline)) static void renderWm(evkp_synth* s, evkp_elem
     evkp_opstate* o = &es->ops[0];
     evkp_stream* st = &es->st;
     const evkp_part* P = &s->parts[(int)es->part];
-    const float gainOut = es->level * P->volume * P->gain * HEADROOM;
+    const float gainOut = es->level * es->mxLevel * P->volume * P->gain * HEADROOM;
     const int heard = (es->d->out & 3) != 0;
     evkp_model* const mo = es->model ? &s->models[(es - s->elems) - EVKP_FM_SLOTS] : 0;
     s->stats.sampleElementSamples += (uint32_t)m;
@@ -1979,7 +2123,7 @@ EVKP_HOT static void renderChunk(evkp_synth* s, int m, int core)
 {
     float (*const bus)[2][EVKP_CHUNK] = core == 1 ? s->bus1 : s->bus;
     float (*const noteBuf)[2][EVKP_CHUNK] = core == 1 ? s->noteBuf1 : s->noteBuf;
-    if (core <= 0) s->clock += (uint32_t)m;
+    if (core <= 0) { s->clock += (uint32_t)m; s->beat += (double)((float)m * s->bps / s->sr); }
     for (int b = 0; b < 3; ++b) for (int i = 0; i < m; ++i) bus[b][0][i] = bus[b][1][i] = 0.f;
     for (int ni = 0; ni < EVKP_MAX_NOTES; ++ni) {
         evkp_note* nt = &s->notes[ni];

@@ -27,6 +27,26 @@ int evkp_vf_multi(const uint8_t* image, uint32_t size, int k, evkp_multi* out);
 int evkp_vf_multi_record(const uint8_t* image, uint32_t size, const uint8_t* record, evkp_multi* out);
 uint32_t evkp_vf_multi_offset(int k);
 enum { EVKP_VF_MULTI = 170 };
+/* (0.9.27) the mod matrix in a voice's record (Evenkeel FM1's own; the SY77 never reads these bytes): at 1216 (57
+ * bytes: the routes, the tempo LFOs, the step lanes) in a wide record, or at 1354 in a 4FM mono voice's (21 bytes: no
+ * step lanes; its fourth element fills the record to there). Not in a drum set. Layout from its start:
+ *   0-1   'M' 0x31 (the mark)
+ *   2-17  4 routes, 4 bytes each: source (bits 0-4) | curve << 5; destination (0-3) | smooth << 4; amount (-100..100);
+ *         element (0 every, 1-4: bits 0-2) | operator << 3 (0 every, 1-6)
+ *   18-19 the tempo LFOs: division (0-13: 4 bars .. 1/32) | shape << 4 (0-5) | restart at each note << 7
+ *   20-55 the step lanes A and B, 18 bytes each: length - 1 (0-15) | glide << 7; division; 16 steps (-100..100)
+ *   then  a check byte: the bytes before it added up, plus 0x5A (a block that doesn't add up is no matrix)
+ * evkp_mx_at: where it goes (-1 none: a drum set or no voice); evkp_mx_len: its length there; evkp_mx_valid: it's
+ * there; evkp_mx_init: an empty one put there (nothing routed); evkp_mx_seal: its check byte set after a change;
+ * evkp_mx_read: it read (0 when there's none: m->on 0) */
+enum { EVKP_MX_AT = 1216, EVKP_MX_AT4FM = 1354, EVKP_MX_LONG = 57, EVKP_MX_SHORT = 21 };
+int evkp_mx_at(const uint8_t* rec, uint32_t size);
+int evkp_mx_len(const uint8_t* rec, uint32_t size);
+int evkp_mx_valid(const uint8_t* rec, uint32_t size);
+void evkp_mx_init(uint8_t* rec, uint32_t size);
+void evkp_mx_seal(uint8_t* rec, uint32_t size);
+int evkp_mx_read(const uint8_t* rec, uint32_t size, evkp_matrix* m);
+extern const uint8_t evkp_mx_empty[EVKP_MX_LONG];   /* an empty block, as evkp_mx_init writes it (before its check byte) */
 /* voice k's name (10 characters, no end mark) and kind (the SY77's voice mode byte: 0-9, 10 drum set) */
 const uint8_t* evkp_vf_voice_name(const uint8_t* image, int k);
 int evkp_vf_voice_mode(const uint8_t* image, int k);
