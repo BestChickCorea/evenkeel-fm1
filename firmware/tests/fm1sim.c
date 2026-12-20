@@ -110,16 +110,18 @@ static void sim_load(uint8_t* b) { b[0] = 41; b[1] = 77; b[2] = 16; b[3] = 16; b
 #define PAGE_HEAD_CRC sim_head_crc
 /* (0.9.22) the editor (0x7B): an edit buffer, the internal memory's voices taken into it and stored from it */
 static int sim_keys;
-static uint8_t sim_rec[1376], sim_mrec[170]; static int sim_mem, sim_k, sim_edited, sim_edits, sim_mmem, sim_mk, sim_medited, sim_multi;
+static uint8_t sim_rec[1376], sim_mrec[170];
+/* (0.9.26) the settings (evkp_ui_settings, 64 bytes): the mark, master 100, PLAY's tempo 120 */
+static uint8_t sim_set[64] = {0xE9, 0, 0, 13, 4, 0, 0, 1, 1, 1, 0, 100, 0, 3, 1, 0, 120}; static int sim_mem, sim_k, sim_edited, sim_edits, sim_mmem, sim_mk, sim_medited, sim_multi;
 static void page_reply(uint32_t cmd, int status, uint32_t a);
 static void sim_edit(const uint8_t* b, uint32_t n)
 {
     const uint32_t off = n >= 3u ? (uint32_t)(b[1] | b[2] << 8) : 0u;
-    if (b[0] == 0) { const uint8_t r[5] = {0, (uint8_t)sim_mem, (uint8_t)sim_k, (uint8_t)sim_edited, 0}; ota_send_msg(0x7B, r, 5); }
+    if (b[0] == 0) { const uint8_t r[5] = {0, (uint8_t)sim_mem, (uint8_t)sim_k, (uint8_t)sim_edited, (uint8_t)sim_multi}; ota_send_msg(0x7B, r, 5); }
     else if (b[0] == 1 && n >= 4u) { const uint32_t k = b[3] > 48u ? 48u : b[3]; if (off + k > sizeof sim_rec) { page_reply(0x7B, 1, off); return; } ota_send_msg(0x7C, sim_rec + off, k); }
     else if (b[0] == 2 && n >= 4u) { const uint32_t k = n - 3u; if (off < 1u || off + k > sizeof sim_rec || k > 48u) { page_reply(0x7B, 1, off); return; } memcpy(sim_rec + off, b + 3, k); sim_edited = 1; sim_edits++; page_reply(0x7B, 0, off); }
     else if (b[0] == 3 && n >= 2u && b[1] < 64u) { memcpy(internal + 0x2000 + 1376u * b[1], sim_rec, 1376); sim_mem = 0; sim_k = b[1]; sim_edited = 0; page_reply(0x7B, 0, b[1]); }
-    else if (b[0] == 4 && n >= 3u && b[1] < 3u && b[2] < 64u) { sim_mem = b[1]; sim_k = b[2]; sim_edited = 0; if (b[1] == 0) memcpy(sim_rec, internal + 0x2000 + 1376u * b[2], 1376); else memset(sim_rec, 0, sizeof sim_rec); page_reply(0x7B, 0, 0); }
+    else if (b[0] == 4 && n >= 3u && b[1] < 3u && b[2] < 64u) { sim_mem = b[1]; sim_k = b[2]; sim_edited = 0; sim_multi = 0; if (b[1] == 0) memcpy(sim_rec, internal + 0x2000 + 1376u * b[2], 1376); else memset(sim_rec, 0, sizeof sim_rec); page_reply(0x7B, 0, 0); }
     else if (b[0] == 5 && n >= 4u) { const uint32_t k = n - 3u; if (off + k > sizeof sim_rec || k > 48u) { page_reply(0x7B, 1, off); return; } memcpy(sim_rec + off, b + 3, k); page_reply(0x7B, 0, off); }
     else if (b[0] == 6) { sim_edited = 1; sim_edits++; page_reply(0x7B, 0, 0); }
     else if (b[0] == 8) { const uint8_t r[5] = {0, (uint8_t)sim_mmem, (uint8_t)sim_mk, (uint8_t)sim_medited, (uint8_t)sim_multi}; ota_send_msg(0x7B, r, 5); }
@@ -129,6 +131,11 @@ static void sim_edit(const uint8_t* b, uint32_t n)
     else if (b[0] == 12 && n >= 3u && b[1] < 3u && b[2] < 16u) { sim_mmem = b[1]; sim_mk = b[2]; sim_multi = 1; sim_medited = 0; if (b[1] == 0) memcpy(sim_mrec, internal + 0x1000 + 170u * b[2], 170); else memset(sim_mrec, 0, sizeof sim_mrec); page_reply(0x7B, 0, 0); }
     else if (b[0] == 13 && n >= 2u) { sim_keys = b[1] != 0; page_reply(0x7B, 0, sim_keys);
         if (sim_keys) { const uint8_t on[4] = {0x09, 0x90, 60, 100}; (void)on; fprintf(stderr, "sim: keys to the page\n"); } }
+    /* (0.9.26) the settings: read; written (not the mark, the play mode, the multi, the firmware's own 60-63) */
+    else if (b[0] == 15 && n >= 4u) { const uint32_t k = b[3] > 48u ? 48u : b[3]; if (off + k > sizeof sim_set) { page_reply(0x7B, 1, off); return; } sim_set[23] = (uint8_t)sim_multi; ota_send_msg(0x7C, sim_set + off, k); }
+    else if (b[0] == 16 && n >= 4u) { const uint32_t k = n - 3u; if (off < 1u || k > 48u || off + k > sizeof sim_set) { page_reply(0x7B, 1, off); return; }
+        uint8_t keep[64]; memcpy(keep, sim_set, 64); memcpy(sim_set + off, b + 3, k);
+        sim_set[23] = keep[23]; sim_set[24] = keep[24]; memcpy(sim_set + 60, keep + 60, 4); sim_edits++; page_reply(0x7B, 0, off); }
     else page_reply(0x7B, 1, 0);
 }
 #define PAGE_EDIT sim_edit

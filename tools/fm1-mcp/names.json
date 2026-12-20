@@ -130,5 +130,41 @@
   "Ring Mod",
   "Studio Kit",
   "Room Kit"
+ ],
+ "preset1Multis": [
+  "Evenkeel Band",
+  "Keys and Strings",
+  "Keyboard Rack",
+  "Brass and Winds",
+  "Stage Mix",
+  "Winds and Strings",
+  "Keys Galore",
+  "Init Multi 8",
+  "Init Multi 9",
+  "Init Multi 10",
+  "Init Multi 11",
+  "Init Multi 12",
+  "Init Multi 13",
+  "Init Multi 14",
+  "Init Multi 15",
+  "Init Multi 16"
+ ],
+ "preset2Multis": [
+  "Global Band",
+  "Strings and Bass",
+  "Mallets and Voices",
+  "World Instruments",
+  "Cinematic Pads",
+  "Synth Leads",
+  "Chamber Orchestra",
+  "Init Multi 8",
+  "Init Multi 9",
+  "Init Multi 10",
+  "Init Multi 11",
+  "Init Multi 12",
+  "Init Multi 13",
+  "Init Multi 14",
+  "Init Multi 15",
+  "Init Multi 16"
  ]
 }

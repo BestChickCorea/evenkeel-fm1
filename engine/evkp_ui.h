@@ -123,6 +123,8 @@ void evkp_ui_select(evkp_ui* ui, int mem, int k);
 void evkp_ui_rec_replaced(evkp_ui* ui);
 void evkp_ui_mrec_changed(evkp_ui* ui);
 void evkp_ui_store_multi_to(evkp_ui* ui, int k);
+/* (0.9.26) the settings' bytes off.. written from outside, applied as the panel does (not the firmware's own bytes) */
+int evkp_ui_settings_write(evkp_ui* ui, uint32_t off, const uint8_t* b, uint32_t n);
 void evkp_ui_select_multi(evkp_ui* ui, int mem, int k);
 void evkp_ui_battery(evkp_ui* ui, int percent, int raw);        /* (0.9.17) the battery for the top bar: percent 0-100 (-1: none shown, 101: on USB power), raw: the ADC's reading (FLOW shows it) */
 void evkp_ui_button(evkp_ui* ui, int b, int down);

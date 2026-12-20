@@ -37,6 +37,15 @@ export const REFERENCE = {
 - Mode says how they're chained (serial or parallel); stereo mix 1/2.
 - Each unit: type, balance (dry/wet), level, and its type's own settings (named as the type has them: reverb time, delay times, feedback, LPF...). Elements feed them by their outputs 1/2.
 - The settings' "Effects from" can make one global rack shared by all voices.`,
+  multi: `A multi: 16 parts, each a voice (Internal A1-D16) on its own MIDI channel (part n on channel n), with its own volume, pan, tune, note shift and outputs, and one effects rack for the whole multi.
+- Each part answers its own channel: play_notes with channel = the part number to hear that part. The FM-1's own keys play on its keys channel (a setting), so they play one part.
+- select_multi plays a multi (multi mode); select_voice goes back to playing one voice (voice mode). In multi mode, set_parameters with multi true changes the multi (part with part 1-16); a part's voice is "Voice" (an Internal slot, or off).
+- To change a part's sound, change that voice: select_voice it (voice mode), edit, store_voice to its slot, then select_multi again.
+- store_multi stores the multi in an Internal multi 1-16 (only when the person asks).`,
+  play: `PLAY: what the FM-1's keys (and MIDI notes in) play, set in the settings (list_parameters settings true):
+- play.on turns it on or off; play.kind: Hold (notes held until the next), Arpeggio, Turing (a looping random melody, length steps, change % how often a step changes, on a scale and key), Markov (learns the notes you play and wanders through them), Chords (each key plays a chord in the scale and key).
+- play.tempo (bpm), play.rate (1/4 to 1/32), play.gate (how much of each step sounds); arpeggio.order, play.octaves, arpeggio.latch (keeps going after the keys are let go), play.chord.
+- It plays from held notes: play_notes with long durations (a chord held 4-8 s) to hear an arpeggio or a pattern, and ask the person.`,
   recipes: `Common changes:
 - Darker / mellower: lower the filters' cutoff, or lower the FM modulators' output levels (not the carriers').
 - Brighter / more bite: raise the modulators' levels or the cutoff; a little resonance.
@@ -56,6 +65,10 @@ const HINTS = [
   [/envelope|eg/i, /^level|eg level/i, 'how far that stage goes (0-63)'],
   [/envelope/i, /^delay$/i, 'waits before the envelope starts'],
   [/.*/, /rate scaling/i, 'higher notes faster'],
+  [/^main$/i, /^time$/i, 'portamento time: the glide between notes (0 none, higher slower)'],
+  [/^play$/i, /^tempo$/i, 'beats a minute'],
+  [/^play$/i, /^gate$/i, 'how much of each step a note sounds'],
+  [/^play$/i, /^change$/i, 'how often the pattern changes a note'],
   [/output level/i, /^output level$/i, 'a carrier: its loudness; a modulator: how bright (its depth)'],
   [/oscillator/i, /^coarse$/i, 'the frequency: a ratio of the note (or Hz when fixed)'],
   [/oscillator/i, /^fine$/i, 'between the coarse steps'],

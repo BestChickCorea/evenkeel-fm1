@@ -825,6 +825,17 @@ static void page_edit(const uint8_t* b, uint32_t n)
     /* (0.9.24) the notes played on the FM-1 (its keys, the TRS jack) sent to the page, for its sequencer to record:
        [13 on] -> 0x7B status; off again when the USB link is new */
     else if (b[0] == 13 && n >= 2u) { keys_out = b[1] ? 1u : 0u; keys_out_link = midi_out_link(); page_reply(0x7B, 0, keys_out); }
+    /* (0.9.26) the FM-1's settings (GLO, PLAY, the global rack: evkp_ui_settings) read and changed live, as the panel
+       changes them: [15 off_lo off_hi n] -> 0x7C bytes; [16 off_lo off_hi bytes...] -> 0x7B status */
+    else if (b[0] == 15 && n >= 4u) {
+        const uint32_t k = b[3] > 48u ? 48u : b[3];
+        if (off + k > sizeof ui->set) { page_reply(0x7B, 1, off); return; }
+        ota_send_msg(0x7C, (const uint8_t*)&ui->set + off, k);
+    } else if (b[0] == 16 && n >= 4u) {
+        const uint32_t k = n - 3u;
+        if (k > 48u || !evkp_ui_settings_write(ui, off, b + 3, k)) { page_reply(0x7B, 1, off); return; }
+        page_reply(0x7B, 0, off);
+    }
     else page_reply(0x7B, 1, 0);
 }
 #define PAGE_EDIT page_edit

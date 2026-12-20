@@ -5,6 +5,8 @@
 //   { element: 1-4, operator: 1-6 }              an element's (an FM element's operator: 1-6, OP1 first)
 //   { element: 'common', key: 36-96 }            a drum set's key
 //   { multi: true, part: 1-16 }                  the multi's (its name aside: parts, effects)
+//   { settings: true }                           (0.9.26) the FM-1's own: GLO, PLAY (every kind's), the global rack;
+//                                                "play.on" is PLAY's button (what the keys play on or off)
 // The voice's mode (MODE_ID, among the common settings, first) remakes the elements as the FM-1 does: those of a kind
 // the new mode keeps stay, new ones come from the factory voices.
 // Each setting: { id, page, name, value, text, min, max, choices? }: value the number the panel turns, text what it
@@ -23,8 +25,14 @@ export async function loadDictionary(wasmPath = here + 'dict.wasm') {
   const str = p => { const m = mem(); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.subarray(p, e)); };
   const rec = () => mem().subarray(x.dict_rec(), x.dict_rec() + 1376);
   const mrec = () => mem().subarray(x.dict_mrec(), x.dict_mrec() + 170);
+  const sets = () => mem().subarray(x.dict_settings(), x.dict_settings() + x.dict_settings_size());
+  const PLAY_ON = 15;    /* evkp_ui_settings.arpLatch: PLAY on */
+  /* PLAY's settings more than one kind uses, listed under Play (the panel shows them on each kind's page) */
+  const SHARED = { 'Turing machine.Change': 'Turing, Markov', 'Turing machine.Scale': 'Turing, Markov, Chords', 'Turing machine.Key': 'Turing, Markov, Chords',
+    'Arpeggio.Octaves': 'Arpeggio, Turing, Markov', 'Arpeggio.Chord': 'Arpeggio (added to each note), Chords (the chord played)' };
 
   function collect(scope) {
+    if (scope.settings) return x.dict_collect(-2, 0, 36, scope.playingMulti ? 1 : 0, 0);
     const multi = !!scope.multi;
     const el = multi ? 0 : scope.element === 'common' || scope.element == null ? -1 : scope.element - 1;
     if (!multi && el >= 0 && el >= x.dict_elements()) throw new Error(`This voice has ${x.dict_elements()} element${x.dict_elements() === 1 ? '' : 's'}.`);
@@ -45,10 +53,20 @@ export async function loadDictionary(wasmPath = here + 'dict.wasm') {
     const n = collect(scope), out = [], seen = new Map();
     for (let i = 0; i < n; i++) {
       const p = describe(i, choices);
+      if (scope.settings) {
+        const sh = SHARED[`${p.page}.${p.name}`];
+        if (sh) { p.page = 'Play'; p.uses = sh; }
+        else if (/^(Arpeggio|Turing machine|Markov|Chords)$/.test(p.page)) p.uses = p.page === 'Turing machine' ? 'Turing' : p.page;
+      }
       let id = `${slug(p.page) || 'main'}.${slug(p.name)}`;
       const k = (seen.get(id) || 0) + 1; seen.set(id, k);
       if (k > 1) id += `-${k}`;
       out.push({ id, ...p, index: i });
+    }
+    if (scope.settings) {
+      const on = sets()[PLAY_ON] ? 1 : 0, k = out.findIndex(p => p.page === 'Play');
+      out.splice(k < 0 ? out.length : k, 0, { id: 'play.on', page: 'Play', name: 'On', value: on, text: on ? 'On' : 'Off', min: 0, max: 1,
+        ...(choices ? { choices: ['Off', 'On'] } : {}), index: -1 });
     }
     /* (the voice's mode first: changing it remakes the elements, so it goes before anything else) */
     const m = out.findIndex(p => p.id === MODE_ID);
@@ -70,6 +88,10 @@ export async function loadDictionary(wasmPath = here + 'dict.wasm') {
     }
     v = Math.round(Number(v));
     if (!Number.isFinite(v)) throw new Error(`${p.id}: a number from ${p.min} to ${p.max}${p.choices ? ', or one of its choices' : ''}.`);
+    if (p.id === 'play.on') {
+      const was = sets()[PLAY_ON] ? 1 : 0, now = Math.max(0, Math.min(1, v)); sets()[PLAY_ON] = now;
+      return { id: p.id, name: p.name, page: p.page, before: { value: was, text: was ? 'On' : 'Off' }, after: { value: now, text: now ? 'On' : 'Off' }, clamped: v < 0 || v > 1 };
+    }
     collect(scope);
     const before = { value: x.dict_get(p.index), text: str(x.dict_text(p.index)) };
     x.dict_set(p.index, Math.max(p.min, Math.min(p.max, v)));
@@ -82,6 +104,10 @@ export async function loadDictionary(wasmPath = here + 'dict.wasm') {
     voice: () => Uint8Array.from(rec()),
     setMulti(m) { mrec().set(m.subarray(0, 170)); },
     multi: () => Uint8Array.from(mrec()),
+    /* the Internal voices' heads (mode byte and name, 11 bytes each, from voice 0), for the parts' names */
+    setInternalHeads(heads) { const m = mem(), at = x.dict_internal(); heads.forEach((h, k) => m.set(h.subarray(0, 11), at + 0x2000 + 1376 * k)); },
+    setSettings(b) { sets().set(b.subarray(0, sets().length)); },
+    settings: () => Uint8Array.from(sets()),
     mode: () => x.dict_mode(), modeName: m => str(x.dict_mode_name(m)), elements: () => x.dict_elements(), isFm: e => !!x.dict_is_fm(e - 1),
     waveName: v => str(x.dict_wave_name(v)),
     list, set,

@@ -1898,6 +1898,30 @@ void evkp_ui_store_multi_to(evkp_ui* ui, int k)
     for (int i = 0; i < 20; ++i) ui->saveName[i] = (char)(ui->mrec[i] >= 32 && ui->mrec[i] <= 126 ? ui->mrec[i] : ' ');
     storeMulti(ui);
 }
+/* (0.9.26) settings written from outside (the page, an assistant), applied as the panel applies them: not the bytes the
+   firmware keeps for itself (the mark, the levels' fix, the voice to start on, the USB port's use), nor voice or multi
+   mode and the multi (evkp_ui_select, evkp_ui_select_multi). 0: not taken */
+int evkp_ui_settings_write(evkp_ui* ui, uint32_t off, const uint8_t* b, uint32_t n)
+{
+    if (off < 1u || n > sizeof ui->set || off + n > sizeof ui->set) return 0;
+    const evkp_ui_settings was = ui->set;
+    uint8_t* const s = (uint8_t*)&ui->set;
+    for (uint32_t i = 0; i < n; ++i) s[off + i] = b[i];
+    ui->set.magic = was.magic; ui->set.levelled = was.levelled; ui->set.lastMem = was.lastMem; ui->set.lastK = was.lastK;
+    ui->set.access = was.access; ui->set.playMode = was.playMode; ui->set.multiMem = was.multiMem;
+    if (ui->set.fxGlobal && !was.fxGlobal) {
+        /* the global rack, the first time: what's playing now, to start from (as the panel) */
+        int empty = 1;
+        for (int i = 0; i < 29; ++i) empty &= ui->set.globalFx[i] == 0;
+        if (empty) { const uint8_t* own = ui->multi ? ui->mrec + 9 + 11 : ui->rec + 11; copy(ui->set.globalFx, own, 29); }
+    }
+    if (ui->set.octave != was.octave) ui->octave = (int8_t)clampi((int8_t)ui->set.octave, -3, 3);
+    if (ui->h.settings) ui->h.settings(ui->h.user, &ui->set);
+    ui->storedFlags |= 16;
+    if (ui->set.arpMode != was.arpMode) { build(ui); if (ui->page[(int)ui->mode] >= nPages) ui->page[(int)ui->mode] = 0; }
+    ui->dirty = 1;
+    return 1;
+}
 void evkp_ui_select_multi(evkp_ui* ui, int mem, int k)
 {
     ui->mmem = (int8_t)clampi(mem, 0, EVKP_MEMS - 1); ui->mk = (int8_t)clampi(k, 0, 15);

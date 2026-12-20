@@ -42,15 +42,19 @@ the FM-1) while the assistant works with it. On a Mac they can share it.
 
 | Tool | |
 | --- | --- |
-| `fm1_status` | what's playing: the voice or multi, its mode and elements, whether it's edited, how busy the FM-1 is |
-| `describe_voice` | the voice in words: its elements, algorithm, operators, waves, filters, effects |
-| `list_parameters` | every setting as the FM-1's panel has it: id, page, name, value, real units, range, choices |
-| `set_parameters` | changes settings (several at once, one undo step), heard at once; nothing is stored. The voice's mode is one of them (applied first: it remakes the elements as the FM-1 does), and so is its name |
-| `undo` | puts back the last change |
-| `play_notes` | plays notes or a chord so you can hear it (the assistant can't) |
-| `list_voices`, `select_voice` | the Internal, Preset 1 and Preset 2 voices; another one played |
-| `store_voice` | stores the voice in an Internal slot, with a name (only when you ask; it replaces what's there) |
-| `reference` | how the settings shape a sound: voice, fm, envelopes, filters, samples, effects, recipes |
+| `fm1_status` | what's playing: voice or multi mode, which voice or multi, its mode and elements, whether it's edited, what PLAY is doing, how busy the FM-1 is |
+| `describe_voice` | the voice in words: its elements, algorithm, operators, waves, filters, vibrato, portamento, effects |
+| `describe_multi` | the multi in words: each part's voice (by Internal slot and name), volume, pan, tune, note shift; its effects |
+| `list_parameters` | every setting as the FM-1's panel has it: id, page, name, value, real units, range, choices. The voice's, the multi's (`multi`), or the FM-1's own (`settings`: PLAY, GLO, the global effects; 0.9.26) |
+| `set_parameters` | changes settings (several at once, one undo step), heard at once. The voice's mode is one of them (applied first: it remakes the elements as the FM-1 does), and so is its name; `play.on` turns PLAY on |
+| `undo`, `redo` | puts back the last change; makes it again |
+| `play_notes` | plays notes, a chord, an arpeggio or a legato line (for glides) so you can hear it (the assistant can't); in a multi, on a part's channel |
+| `list_voices`, `select_voice` | the Internal, Preset 1 and Preset 2 voices; one played (voice mode) |
+| `list_multis`, `select_multi` | the Internal, Preset 1 and Preset 2 multis; one played (multi mode) |
+| `store_voice`, `store_multi` | stores the voice in an Internal slot, or the multi as an Internal multi, with a name (only when you ask; it replaces what's there) |
+| `reference` | how the settings shape a sound: voice, fm, envelopes, filters, samples, effects, multi, play, recipes |
+
+Multis work with Evenkeel FM1 0.9.23 or later; the FM-1's own settings need 0.9.26 or later.
 
 ## How it knows the settings
 

@@ -374,6 +374,15 @@ export async function multiStore(link, k) { const r = await ask(link, 0x7B, [11,
 export async function multiSelect(link, mem, k) { const r = await ask(link, 0x7B, [12, mem, k]); if (r[0]) throw new Error('The FM-1 couldn\'t take that multi.'); }
 /* (0.9.24) the notes played on the FM-1 sent to the page (on 1), or not (0) */
 export async function keysOut(link, on) { const r = await ask(link, 0x7B, [13, on ? 1 : 0]); return r[0] === 0; }
+/* (0.9.26) the FM-1's settings (GLO, PLAY, the global rack: 64 bytes), read and changed live as the panel changes them */
+export async function settingsRead(link) {
+  const b = new Uint8Array(64);
+  for (let off = 0; off < 64; off += 48) { const n = Math.min(48, 64 - off); const r = await ask(link, 0x7B, [15, off, 0, n], 0x7C); if (r.length !== n) throw new Error('The FM-1 sent a short answer.'); b.set(r, off); }
+  return b;
+}
+export async function settingsWrite(link, off, bytes) {
+  for (let o = 0; o < bytes.length; o += 48) { const r = await ask(link, 0x7B, [16, off + o, 0, ...bytes.subarray(o, Math.min(o + 48, bytes.length))]); if (r[0]) throw new Error('The FM-1 refused the setting.'); }
+}
 export async function editSelect(link, mem, k) { const r = await ask(link, 0x7B, [4, mem, k]); if (r[0]) throw new Error('The FM-1 couldn\'t take that voice.'); }
 /* a backup file: "EKFM1BAK", then the three parts' lengths, then the parts (the emulator page's format too) */
 export function backupFile(parts) {

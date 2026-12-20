@@ -17,10 +17,10 @@ const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabiliti
 ok(init.result.serverInfo.name === 'evenkeel-fm1' && /set_parameters/.test(init.result.instructions), 'initialize: the server and its instructions');
 srv.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
 const tl = await rpc('tools/list', {});
-ok(tl.result.tools.length === 10, `tools/list: ${tl.result.tools.map(t => t.name).join(', ')}`);
+ok(tl.result.tools.length === 15, `tools/list: ${tl.result.tools.map(t => t.name).join(', ')}`);
 let r = await tool('fm1_status');
 console.log(r.text.split('\n').map(l => '    ' + l).join('\n'));
-ok(!r.err && /Evenkeel FM1 0\.9\.\d+/.test(r.text) && /Voice: Internal A1/.test(r.text), 'fm1_status');
+ok(!r.err && /Evenkeel FM1 0\.9\.\d+/.test(r.text) && /Voice mode: Internal A1/.test(r.text) && /PLAY: off/.test(r.text), 'fm1_status: voice mode, PLAY off');
 r = await tool('describe_voice');
 console.log(r.text.split('\n').map(l => '    ' + l.slice(0, 160)).join('\n'));
 ok(!r.err && /Element 1/.test(r.text), 'describe_voice');
@@ -59,6 +59,44 @@ r = await tool('play_notes', { notes: ['C4', 64, 'G4'], duration_ms: 100 }); ok(
 r = await tool('store_voice', { slot: 'D16', name: 'MCP Test' }); ok(/Stored as Internal D16 "MCP Test"/.test(r.text), r.text);
 r = await tool('reference', { topic: 'envelopes' }); ok(/higher is faster/.test(r.text), 'reference');
 r = await tool('list_parameters', { element: 3 }); ok(r.err || /element/.test(r.text), `a missing element: ${r.text.slice(0, 50)}`);
+/* (0.9.26) redo; portamento time by its name; legato */
+r = await tool('set_parameters', { changes: [{ id: 'portamento-time', value: 40 }], description: 'a slow glide' });
+ok(!r.err && /Time: 0 -> 40/.test(r.text), `portamento-time: ${r.text}`);
+r = await tool('undo'); r = await tool('list_parameters', { search: 'time' }); ok(/^main\.time: Time = 0 \[0\.\.127\].*portamento/m.test(r.text) || /main\.time: Time = 0 /.test(r.text), 'undone: time 0');
+r = await tool('redo'); ok(/Redone: a slow glide/.test(r.text), 'redo');
+r = await tool('list_parameters', { search: 'time' }); ok(/main\.time: Time = 40 \(portamento time\)/.test(r.text), 'redone: time 40, called portamento time');
+r = await tool('describe_voice'); ok(/Portamento .* \(time 40\)/.test(r.text), 'describe_voice: the portamento time');
+r = await tool('play_notes', { notes: ['G5', 'C6', 'A5'], arpeggio_ms: 120, legato: true, duration_ms: 100 }); ok(/legato/.test(r.text), 'play_notes legato');
+/* (0.9.26) multis */
+r = await tool('list_multis', { bank: 'preset2' }); ok(/^1 Global Band/.test(r.text), 'list_multis preset2');
+r = await tool('list_multis'); ok(/^1 Evenkeel Band/.test(r.text) && r.text.split('\n').length === 16, 'list_multis internal');
+r = await tool('select_multi', { bank: 'internal', number: 2 });
+console.log('    ' + r.text.replace(/\n/g, '\n    '));
+ok(!r.err && /^Multi mode/.test(r.text) && /Internal multi 2 "Keys and Strings"/.test(r.text) && /Part 1 \(channel 1\): [A-D]\d+ \S/.test(r.text), 'select_multi: multi mode, its parts by voice name');
+r = await tool('fm1_status'); ok(/^Multi mode: Internal multi 2/m.test(r.text), 'fm1_status: multi mode');
+r = await tool('set_parameters', { changes: [{ id: 'element.level', element: 1, value: 3 }] }); ok(r.err && /plays a multi/.test(r.text), 'a voice\'s change refused in multi mode');
+r = await tool('set_parameters', { changes: [{ id: 'main.volume', multi: true, part: 1, value: 70 }, { id: 'multi.name', multi: true, value: 'MCP Multi' }], description: 'part 1 quieter' });
+ok(!r.err && /Volume: \d+ -> 70/.test(r.text), 'the multi: part 1 volume, the name');
+r = await tool('undo'); r = await tool('describe_multi'); ok(/"Keys and Strings"/.test(r.text), 'undo: the multi as it was');
+r = await tool('redo'); r = await tool('describe_multi'); ok(/"MCP Multi"/.test(r.text) && /Part 1 \(channel 1\): .*volume 70/.test(r.text), 'redo: part 1 at 70, the name');
+r = await tool('store_multi', { number: 10, name: 'Stored Multi' }); ok(/Stored as Internal multi 10 "Stored Multi"/.test(r.text), r.text);
+r = await tool('list_multis'); ok(/^10 Stored Multi/m.test(r.text), 'list_multis: multi 10 stored');
+r = await tool('play_notes', { notes: [60], channel: 2, duration_ms: 60 }); ok(/channel 2/.test(r.text), 'play_notes on part 2');
+r = await tool('select_voice', { bank: 'internal', slot: 'A1' }); ok(/^Voice mode again/.test(r.text), r.text);
+r = await tool('fm1_status'); ok(/^Voice mode: Internal A1/m.test(r.text) && /Multi mode would play Internal multi 10/.test(r.text), 'fm1_status: voice mode, the multi remembered');
+/* (0.9.26) the FM-1's own settings */
+r = await tool('list_parameters', { settings: true, page: 'play' });
+console.log('    ' + r.text.replace(/\n/g, '\n    '));
+ok(!r.err && /^play\.on: On = 0/m.test(r.text) && /^play\.kind: Kind = 0/m.test(r.text) && /PLAY kinds: Turing, Markov/.test(r.text), 'the settings: PLAY');
+r = await tool('list_parameters', { settings: true }); ok(!/play-mode|usb-port|large-view/.test(r.text) && /program-change\.master/.test(r.text) && /global-effects/.test(r.text), 'the settings: GLO, the global rack; not play mode or the USB port');
+r = await tool('set_parameters', { changes: [{ id: 'play.kind', settings: true, value: 'Turing' }, { id: 'play.on', settings: true, value: 'On' }, { id: 'play.tempo', settings: true, value: 92 }, { id: 'play.scale', settings: true, value: 'Pent. minor' }], description: 'a Turing melody' });
+console.log('    ' + r.text.replace(/\n/g, '\n    '));
+ok(!r.err && /Kind: Hold -> Turing/.test(r.text) && /Tempo: 120 bpm -> 92 bpm/.test(r.text), 'set: PLAY on, Turing, 92 bpm, pentatonic minor');
+r = await tool('fm1_status'); ok(/PLAY: on, Turing, 92 bpm/.test(r.text), 'read back from the FM-1: PLAY on, Turing, 92 bpm');
+r = await tool('set_parameters', { changes: [{ id: 'master', settings: true, value: 90 }] }); ok(!r.err && /Master: .* -> /.test(r.text), 'master by its alias');
+r = await tool('undo'); r = await tool('undo'); r = await tool('fm1_status'); ok(/PLAY: off \(kind Hold\), 120 bpm/.test(r.text), 'undo twice: PLAY as it was');
+r = await tool('set_parameters', { changes: [{ id: 'play.on', settings: true, value: 1 }, { id: 'main.volume', value: 3 }] }); ok(r.err && /separate calls/.test(r.text), 'settings and the voice in one call: refused');
+r = await tool('reference', { topic: 'play' }); ok(/Turing/.test(r.text), 'reference: play');
 console.log(failed ? `${failed} FAILED` : 'all ok');
 srv.stdin.end();
 process.exit(failed ? 1 : 0);

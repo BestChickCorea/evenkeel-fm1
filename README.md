@@ -66,8 +66,9 @@ librarian.
 ## Claude (or another assistant) at the FM-1's knobs
 
 `tools/fm1-mcp/` is an MCP server: an assistant reads the voice or multi the FM-1 plays, finds any setting by name,
-the voice's mode included, changes it (heard at once), plays notes for you to judge, undoes, and stores a voice when
-you ask. Its settings are the FM-1's own panel code built to WebAssembly (`dict.wasm`), so the names, ranges and units
+the voice's mode included, changes it (heard at once), plays notes for you to judge, undoes and redoes, switches
+between voice and multi mode, and stores a voice or a multi when you ask. From 0.9.26 it also sets the FM-1's own
+settings: PLAY (the arpeggiator, Turing machine, Markov chain, chords, tempo), master volume, the global effects. Its settings are the FM-1's own panel code built to WebAssembly (`dict.wasm`), so the names, ranges and units
 are the firmware's. For the Claude desktop app it packs as a desktop extension, **Evenkeel FM1.mcpb**, on the Releases page
 from 0.9.25 (double-click it; it carries four MIT/0BSD packages for USB MIDI); any other MCP app runs `node tools/fm1-mcp/server.mjs`. It needs Evenkeel FM1 0.9.23 or later; see its
 [README](tools/fm1-mcp/README.md).
@@ -152,6 +153,21 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 ```
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
+
+## 0.9.26: the assistant gets multis and the FM-1's own settings (20 Dec 2026)
+- The FM-1's settings (GLO, PLAY, the global effects rack) read and changed live from USB, applied the way the panel
+  applies them (page command 0x7B ops 15 and 16; `evkp_ui_settings_write`). Not the bytes the firmware keeps for
+  itself (its mark, the levels' fix, the voice to start on, the USB port's use) and not voice/multi mode (ops 4 and
+  12 do that). Before, a page could only change them with a commit that restarted the FM-1.
+- The MCP server (`tools/fm1-mcp`, 15 tools): multis (`list_multis`, `select_multi`, `describe_multi`,
+  `store_multi`; a multi's parts named by their Internal voices), the FM-1's settings (`settings: true` in
+  `list_parameters` and `set_parameters`; `play.on` is the PLAY button), `redo`, portamento time by that name, the
+  vibrato in `describe_voice`, legato notes in `play_notes` (glides), reference topics `multi` and `play`. Multis
+  work from 0.9.23; the settings need 0.9.26.
+- Nothing else changes: the sounds are the same (no need to send them again), RAM the same, the app 184 bytes larger.
+- Checked: `settest` (the settings written through the panel's code: refused bytes kept, PLAY turned on and off and
+  heard arpeggiating, the global rack's first use, the octave), the gold renders (576 exact), PLAY's generators,
+  `test_mcp.mjs` (52 checks) and `test_install.mjs` against the simulated FM-1, the emulator and the page loading clean.
 
 ## The MCP server (20 Dec 2026)
 - `tools/fm1-mcp`: ten tools (status, describe the voice, list and set settings, undo, play notes, list and select
