@@ -170,7 +170,7 @@ enum { E_RAW, E_B64, E_B128, E_SM3, E_SM4, E_U16, E_INV63, E_B31 };             
 enum { F_NUM, F_SGN, F_NOTE, F_LIST, F_PCT, F_SHARE, F_CC, F_CCNUM, F_MICRO, F_PAN, F_WAVE, F_LFOHZ, F_SUBHZ, F_LFODELAY,
        F_SUBTIME, F_DEG, F_CUTOFF, F_ALG, F_CH, F_OMNI, F_DRIVE, F_FXP, F_COARSE, F_FINE, F_DELAY, F_BPM, F_MS, F_MS50, F_VOWEL,
        F_S128, F_OP_WAVE, F_FIXVEL, F_PLUS1, F_DRAWBAR, F_LEVEL127PCT, F_MPAN, F_AMOUNT };
-enum { SP_VMODE, SP_SAVETO, SP_LETTER, SP_CHAR, SP_DRUMKEY, SP_MPRESET, SP_PART, SP_MVOICE, SP_STEP, SP_STEPNOTE, SP_SAVEACT };
+enum { SP_VMODE, SP_SAVETO, SP_LETTER, SP_CHAR, SP_DRUMKEY, SP_MPRESET, SP_PART, SP_MVOICE, SP_STEP, SP_STEPNOTE, SP_SAVEACT, SP_PATPLAY };
 static const char* const kSaveAct[2] = {"Store the voice", "Empty the slot"};
 typedef struct {
     const char* label;
@@ -324,6 +324,8 @@ static const prm kGloFx[] = {G("Effects quality", 28, F_LIST, 0, 3, kFxQuality),
     G("Output", 59, F_LIST, 0, 2, kOutput)};
 /* (0.9.18) the USB port: a computer (the device, as always), or a USB-MIDI keyboard through a powered hub; the large
    view: each knob's value in large type as it turns (GLO held shows the page large either way) */
+/* (0.9.24) the step patterns the page sends (its Sequencer tab), played here: a pattern, the tempo */
+static const prm kGloPat[] = {{"Pattern", S_SPEC, E_RAW, F_NUM, 0, 0, 1, SP_PATPLAY, 0, 16, 0}, G("Tempo", 16, F_BPM, 40, 250, 0)};
 static const prm kGloAccess[] = {{"USB port", S_SET, E_RAW, F_LIST, 0, 1, 1, 63, 0, 1, kUsbPort},
     {"Large view", S_SET, E_RAW, F_LIST, 1, 1, 1, 63, 0, 1, kOffOn}};
 /* the global rack, condensed (its bytes read as a voice's, W_GFX): one chain for every voice and multi, both groups
@@ -481,7 +483,7 @@ static void build(const evkp_ui* ui)
     nItems = nPages = 0; curWhere = W_VOICE;
     const uint8_t* rec = ui->rec;
     const int mode = ui->mode;
-    if (mode == EVKP_BTN_GLO) { section("Keys", kGloKeys, 4, 0, 0); section("MIDI", kGloMidi, 4, 0, 0); section("Program change", kGloProg, 4, 0, 0); section("Effects", kGloFx, 3, 0, 0); section("USB and view", kGloAccess, 2, 0, 0); return; }
+    if (mode == EVKP_BTN_GLO) { section("Keys", kGloKeys, 4, 0, 0); section("MIDI", kGloMidi, 4, 0, 0); section("Program change", kGloProg, 4, 0, 0); section("Effects", kGloFx, 3, 0, 0); section("Patterns", kGloPat, 2, 0, 0); section("USB and view", kGloAccess, 2, 0, 0); return; }
     if (mode == EVKP_BTN_SAVE) { section("Store", kStore, ui->multi ? 3 : 4, 0, 0); return; }
     if (ui->multi) {
         /* multi mode: the parts, the multi's effects; a voice's own pages wait for voice mode */
@@ -766,6 +768,7 @@ static int special(const evkp_ui* ui, int id)
         case SP_PART: return ui->part + 1;
         case SP_MVOICE: { const uint8_t* x = ui->mrec + 58 + 7 * ui->part; return (x[1] & 3) || x[2] > 63 ? -1 : x[2]; }
         case SP_STEP: return ui->seqStep + 1;
+        case SP_PATPLAY: return ui->patPlay;
         case SP_STEPNOTE: { const evkp_step* st = curStep(ui); if (!st) return -1; if (st->flags & EVKP_SEQ_TIE) return -2; return st->note[0] == EVKP_SEQ_NONE ? -1 : st->note[0]; }
         case SP_MPRESET: {
             const uint8_t* set = modelSet(ui);
@@ -804,6 +807,7 @@ static void setSpecial(evkp_ui* ui, int id, int v)
         case SP_MVOICE: { uint8_t* x = ui->mrec + 58 + 7 * ui->part; if (v < 0) x[1] = (uint8_t)((x[1] & ~3) | 1); else { x[1] &= (uint8_t)~3; x[2] = (uint8_t)v; }
                           ui->medited = 1; multiChanged(ui, 0); break; }
         case SP_STEP: ui->seqStep = (int8_t)(v - 1); break;
+        case SP_PATPLAY: evkp_ui_pattern(ui, v); break;
         case SP_STEPNOTE: {
             evkp_step* st = curStep(ui); if (!st) break;
             if (v == -2) { for (int i = 0; i < EVKP_SEQ_NOTES; ++i) st->note[i] = EVKP_SEQ_NONE; st->flags = EVKP_SEQ_TIE; }
@@ -909,6 +913,7 @@ static void valueText(const evkp_ui* ui, const item* it, char* o)
             case SP_CHAR: if (v == ' ') put(o, "space"); else { o[0] = (char)v; o[1] = 0; } return;
             case SP_DRUMKEY: putNote(o, v); return;
             case SP_PART: putd(o, v); return;
+            case SP_PATPLAY: if (v == 0) put(o, "Off"); else { o = put(o, "Playing "); putd(o, v); } return;   /* (0.9.24) */
             case SP_STEP: o = putd(o, v); o = put(o, " of "); putd(o, patLength(ui)); return;
             case SP_MVOICE: {
                 if (v < 0) { put(o, "Off"); return; }
@@ -1913,6 +1918,12 @@ void evkp_ui_rec_replaced(evkp_ui* ui)
     changed(ui, 1);
     build(ui);
     if (ui->page[(int)ui->mode] >= nPages) ui->page[(int)ui->mode] = 0;
+}
+void evkp_ui_pattern(evkp_ui* ui, int v)
+{
+    ui->patPlay = (int8_t)clampi(v, 0, EVKP_SEQ_PATTERNS);
+    if (ui->h.pattern) ui->h.pattern(ui->h.user, ui->patPlay - 1);
+    ui->dirty = 1;
 }
 void evkp_ui_mrec_changed(evkp_ui* ui) { ui->medited = 1; multiChanged(ui, 0); }
 void evkp_ui_store_multi_to(evkp_ui* ui, int k)

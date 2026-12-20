@@ -34,7 +34,10 @@
  *                       the mode too, not played; [6]: played as a voice of its own (the page's audition); the multi:
  *                       [8] -> 0x7B status memory slot edited multi; [9 off(2) n] -> 0x7C its bytes (170);
  *                       [10 off(2) data]: written, played; [11 k]: stored to internal multi k; [12 memory slot]: that
- *                       multi taken in, multi mode. Without PAGE_EDIT: status 2
+ *                       multi taken in, multi mode. (0.9.24) [13 on]: the notes played on the FM-1 (its keys,
+ *                       the TRS jack) sent out to the page as MIDI, until it says 0 or the USB link is new; [14 v]: step
+ *                       pattern v (1-16, space 2's) played by the FM-1 itself at GLO's tempo, 0 stopped. Without
+ *                       PAGE_EDIT: status 2
  *   0x76 load        -> 0x76: the busiest audio half of the last 0.1-0.2 s and since start (% of its time), the element
  *                       voice limits (FM, WM), the element voices in use (FM, WM), the cuts so far, flash ok;
  *                       the load test; then (0.8.4 on) where the time went since the last ask, in half percents of

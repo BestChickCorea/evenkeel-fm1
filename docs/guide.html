@@ -64,7 +64,7 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 18px;
 <body>
 <div class="wrap">
 
-<span class="chip">EVENKEEL FM1 0.9.23</span>
+<span class="chip">EVENKEEL FM1 0.9.24</span>
 <h1>Quick start and guide</h1>
 <p class="lede">Evenkeel FM1 turns the M-VAVE FM-1 into a six-operator FM and sample synth: voices of up to four elements,
 sixteen-part multis, effects, model synths, filter and mix pages and a hold, all on the FM-1's own keys, knobs and
@@ -77,6 +77,8 @@ You can always go back to stock: see <a href="#troubleshooting">If something goe
   <a href="#sounds">Choosing sounds</a><a href="#editing">Editing a voice</a><a href="#pages">Every page</a>
   <a href="#saving">Saving</a><a href="#multi">Multi mode</a><a href="#flt">Filters (FLT)</a><a href="#mix">Mix (MIX)</a><a href="#hold">Hold</a><a href="#flow">Signal flow (FLOW)</a>
   <a href="#midi">MIDI</a><a href="#emulator">Emulator keys</a><a href="#backup">Back up and update</a>
+  <a href="#library">Library and Edit</a>
+  <a href="#sequencer">Sequencer</a>
   <a href="#troubleshooting">If something goes wrong</a>
 </nav>
 
@@ -414,6 +416,22 @@ browser goes onto the FM-1, and the other way round.</p>
     the algorithm, the six operators side by side, pitch EG, LFO, filters. Each change plays as you make it; <b>Store</b>
     keeps it in an Internal slot. The effects and a drum set's 61 keys are there too (0.9.23). The <b>Multi</b> tab edits
     the multi: its name, effects and 16 parts, stored to an Internal multi.</li>
+</ul>
+
+<h2 id="sequencer"><span class="k" style="background:var(--amb)"></span>Sequencer (on the installer page)</h2>
+<p>The installer page's <b>Sequencer</b> tab (Evenkeel FM1 0.9.24 or later for recording and patterns):</p>
+<ul>
+  <li><b>Open a song</b>: the song on an SY77 or TG77 disk file (.T0x) or a MIDI file. Each track plays its channel, so
+    put the disk's voices and multi on the FM-1 in the Library, then <b>Play this multi</b>: each part plays its own channel.
+    Play, stop (the space bar), loop, change the tempo, click a bar to go there; <b>M</b> mutes a track, <b>S</b> solos it.
+    The FM-1's load shows while it plays: a dense song may need lighter voices on some parts.</li>
+  <li><b>Record</b>: arm a track (<b>R</b>), press Record and play the FM-1's keys (or a keyboard on its MIDI in): what you
+    play goes into the track when you stop. Replace or overdub, quantize, a count-in bar.</li>
+  <li><b>Song jobs</b>: the SY77's edit jobs (quantize, gate, velocity, crescendo, transpose, thin out, erase, note shift,
+    clock move, copy, erase, delete and create measures, mix, erase track, clear song, get, put and copy pattern), with
+    undo. The pattern track as text: <kbd>1 2 [ 3 4 ]x3 5</kbd>. <b>Save as a MIDI file</b>.</li>
+  <li><b>Patterns on the FM-1 itself</b>: a track's bars sent as one of the FM-1's 16 step patterns. On the FM-1,
+    <b>GLO</b>, Patterns: <b>Pattern</b> plays one (Off stops it), <b>Tempo</b> sets its speed. No computer needed.</li>
 </ul>
 
 <!-- ============================================================ troubleshooting -->

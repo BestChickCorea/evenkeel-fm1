@@ -111,6 +111,34 @@ input[type=file] { display: none; }
 .optbl th.grp { border-left: 1px solid var(--line); }
 .wiring { font: 12.5px ui-monospace, monospace; color: var(--mute); margin-top: 6px; overflow-wrap: anywhere; }
 
+/* (0.9.24) the sequencer */
+.sqr { margin-top: 28px; }
+.transport { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.transport .grow { flex: 1; min-width: 12px; }
+.transport input[type=number] { width: 64px; font: 14px ui-monospace, monospace; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+.transport .pos { font: 600 20px/1 ui-monospace, monospace; font-variant-numeric: tabular-nums; min-width: 9em; padding-left: 8px; }
+.transport .st, .libbar .st { font-size: 13.5px; color: var(--mute); }
+button.rec.on { background: var(--red); color: var(--bg); box-shadow: none; }
+#sqLoad { font-variant-numeric: tabular-nums; }
+#sqLoad b { color: var(--ink); }
+#sqLoad.hot b { color: var(--red); }
+.sqtracks { position: relative; margin-top: 14px; background: #0b1016; border: 1px solid var(--line); border-radius: 12px; padding: 8px 0; overflow: hidden; }
+.sqrow { display: grid; grid-template-columns: 150px 58px 26px 26px 26px minmax(0, 1fr); gap: 6px; align-items: center; padding: 1px 10px; font-size: 13px; }
+.sqrow .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #c8ccd4; }
+.sqrow .nm small { color: var(--mute); }
+.sqrow select { font: 12.5px ui-monospace, monospace; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 2px; width: 100%; }
+.sqrow .tg { width: 26px; height: 22px; padding: 0; border-radius: 5px; font: 700 11.5px system-ui, sans-serif; background: var(--card); color: var(--mute); box-shadow: none; }
+.sqrow .tg.m.on { background: var(--amb); color: var(--bg); }
+.sqrow .tg.s.on { background: var(--grn); color: var(--bg); }
+.sqrow .tg.r.on { background: var(--red); color: var(--bg); }
+.sqrow canvas { width: 100%; height: 24px; display: block; background: #0f151b; border-radius: 4px; cursor: pointer; }
+.sqrow.head { color: var(--mute); font-size: 12px; }
+.sqrow.head canvas { height: 16px; background: transparent; }
+.sqhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--amb); pointer-events: none; }
+.two { display: flex; gap: 6px; align-items: center; grid-column: 2 / 4; color: var(--mute); }
+.two input { width: 70px !important; }
+@media (max-width: 640px) { .sqrow { grid-template-columns: 96px 52px 24px 24px 24px minmax(0, 1fr); padding: 1px 6px; } }
+
 /* (0.9.22) the tabs, and the librarian */
 .tabs { display: flex; gap: 4px; margin-top: 44px; border-bottom: 1px solid var(--line); overflow-x: auto; }
 .tabs button { background: transparent; color: var(--mute); border-radius: 8px 8px 0 0; padding: 10px 18px; font-size: 15.5px; box-shadow: none; flex: none; }
@@ -187,6 +215,7 @@ input[type=file] { display: none; }
   <button role="tab" id="tabInstall" aria-selected="true" data-tab="install"><span class="sq" style="background:var(--red)"></span>Install</button>
   <button role="tab" id="tabLibrary" aria-selected="false" data-tab="library"><span class="sq" style="background:var(--pur)"></span>Library</button>
   <button role="tab" id="tabEdit" aria-selected="false" data-tab="edit"><span class="sq" style="background:var(--grn)"></span>Edit</button>
+  <button role="tab" id="tabSeq" aria-selected="false" data-tab="seq"><span class="sq" style="background:var(--amb)"></span>Sequencer</button>
   <button role="tab" id="tabWaves" aria-selected="false" data-tab="waves"><span class="sq" style="background:var(--blu)"></span>Your waves</button>
 </nav>
 
@@ -279,6 +308,74 @@ input[type=file] { display: none; }
 </section>
 </div>
 
+<div class="tab" id="seq" hidden>
+<section class="sqr">
+  <p class="help">An SY77-style song played on the FM-1 from this page: open the song on an SY77 or TG77 disk file (.T0x)
+     or a MIDI file, and each track plays its channel, so a multi on the FM-1 plays it part by part (put the disk's voices
+     and multi on the FM-1 in the Library first). Record from the FM-1's keys or its MIDI in, edit with the SY77's song
+     jobs, and save the song as a MIDI file.</p>
+  <div class="libbar">
+    <button class="ghost" id="sqOpen">Open a song…</button>
+    <input type="file" id="sqFile" accept=".t01,.t02,.t03,.t04,.t05,.t06,.t07,.t08,.t09,.T01,.T02,.T03,.T04,.T05,.T06,.T07,.T08,.T09,.mid,.midi,.MID,.smf,*" hidden>
+    <button class="ghost" id="sqNew">New song</button>
+    <span class="st" id="sqTitle">No song open</span>
+    <span class="grow"></span>
+    <button class="ghost" id="sqUndo" disabled>Undo</button>
+    <button class="ghost" id="sqSave" disabled>Save as a MIDI file</button>
+  </div>
+  <div class="transport">
+    <button class="ghost" id="sqHome" title="Back to the start" disabled>⏮</button>
+    <button class="main" id="sqPlay" disabled>Play</button>
+    <button class="ghost" id="sqRec" disabled title="Records into the armed track (R) from where the song is">● Record</button>
+    <label class="st"><input type="checkbox" id="sqLoop"> Loop</label>
+    <label class="st">Tempo <input type="number" id="sqTempo" min="30" max="250" value="120"></label>
+    <span class="pos" id="sqPos">Bar 1 · 1</span>
+    <span class="grow"></span>
+    <span class="st" id="sqLoad"></span>
+  </div>
+  <div class="libbar" style="margin-top:10px">
+    <span class="st">The FM-1 plays</span>
+    <select id="sqMulti" disabled></select><button class="ghost" id="sqMultiGo" disabled>Play this multi</button>
+    <span class="st" id="sqMultiNote"></span>
+  </div>
+  <div class="notes" id="sqNotes"></div>
+  <div class="sqtracks" id="sqTracks"><div class="emptyPane">Open a song, or <b>New song</b> to record one.</div></div>
+  <div class="cards" id="sqCards" hidden>
+    <div class="card"><h4><span class="sq" style="background:var(--amb)"></span>Song jobs</h4>
+      <div class="knob"><label>Job</label><select id="sqJob"></select></div>
+      <div class="knob"><label>Track</label><select id="sqJobTrack"></select></div>
+      <div class="knob" id="sqJobBars"><label>Bars</label><span class="two"><input type="number" id="sqJobFrom" min="1" max="999" value="1"> to <input type="number" id="sqJobTo" min="1" max="999" value="999"></span></div>
+      <div id="sqJobArgs"></div>
+      <div style="margin-top:10px"><button class="main" id="sqJobGo">Do it</button> <span class="st" id="sqJobNote"></span></div>
+    </div>
+    <div class="card"><h4><span class="sq" style="background:var(--red)"></span>Recording</h4>
+      <div class="knob"><label>Into</label><select id="sqRecMode"><option value="1">Replace what's there</option><option value="0">Overdub (add to it)</option></select></div>
+      <div class="knob"><label>Quantize</label><select id="sqRecQ"><option value="0">Off</option></select></div>
+      <div class="knob"><label>Count-in</label><select id="sqCount"><option value="0">None</option><option value="1" selected>One bar</option></select></div>
+      <p class="edsub">Arm a track (<b>R</b>), then <b>Record</b>: the song plays from where it is and what you play on the
+         FM-1 (its keys, or a keyboard on its MIDI in) goes into the track. <b>Stop</b> keeps it; <b>Undo</b> takes it back.</p>
+    </div>
+    <div class="card"><h4><span class="sq" style="background:var(--blu)"></span>Patterns and the pattern track</h4>
+      <div id="sqPatterns" class="edsub"></div>
+      <div class="knob"><label>Pattern track</label><input type="text" id="sqChain" placeholder="1 2 [ 3 4 ]x3 5" style="grid-column:2/4;font:13px ui-monospace,monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:4px 6px"></div>
+      <div style="margin-top:8px"><button class="ghost" id="sqChainGo">Set the pattern track</button> <span class="st" id="sqChainNote"></span></div>
+      <p class="edsub" style="margin-top:14px">Track 16 plays these patterns in turn: numbers 1-99, <b>[</b> where a repeat starts, <b>]x3</b>
+         where it ends (three times in all). <b>Get pattern</b> (Song jobs) makes a pattern from a track's bars.</p>
+    </div>
+    <div class="card"><h4><span class="sq" style="background:var(--grn)"></span>Patterns on the FM-1 itself</h4>
+      <div class="knob"><label>From</label><span class="two"><select id="spTrack"></select> bar <input type="number" id="spBar" min="1" max="999" value="1"></span></div>
+      <div class="knob"><label>Steps</label><span class="two"><select id="spSteps"><option>16</option><option selected>32</option><option>64</option></select> of <select id="spRate"></select></span></div>
+      <div class="knob"><label>As pattern</label><select id="spSlot"></select></div>
+      <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="main" id="spSend" disabled>Send to the FM-1</button><button class="ghost" id="spPlay" disabled>Play it there</button><button class="ghost" id="spStop" disabled>Stop</button></div>
+      <div class="st" id="spNote" style="margin-top:6px;font-size:13.5px"></div>
+      <p class="edsub">A track's bars as one of the FM-1's 16 step patterns (up to four notes a step), kept on the FM-1:
+         it plays them with no computer, from <b>GLO</b>, Patterns (the pattern and the tempo). Notes start on the FM-1's audio
+         blocks (within 3 ms), so they cost no more than playing the keys.</p>
+    </div>
+  </div>
+</section>
+</div>
+
 <div class="tab" id="waves" hidden>
 <section class="swap" id="swap">
   <div>
@@ -338,6 +435,8 @@ input[type=file] { display: none; }
 
 @WAVROM@
 @LIBRARY@
+
+@SEQUENCER@
 const PKG_B64 = "@PKG@", TAIL_B64 = "@TAIL@", ROM_B64 = "@ROM@", NAMES = @NAMES@;
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const SPLIT = 184426;          /* (the built-in ROM's first part, as this build's package has it; the FM-1 says it too) */
@@ -363,7 +462,7 @@ function buttons() {
   $('rescue').hidden = !(isEvk && !evk.flashOk); $('rescue').disabled = !on;
   $('builtin').hidden = !(isEvk && evk.swapped); $('builtin').disabled = !on;
   $('swapSend').disabled = !(isEvk && evk.flashOk && evk.canSwap && swapBuilt);
-  libButtons(); edButtons();
+  libButtons(); edButtons(); sqButtons();
 }
 /* the processor's load, twice a second while nothing else is going on (0.7.6 and later) */
 let polling = false;
@@ -374,6 +473,7 @@ setInterval(async () => {
   const l = await load(dev.link);
   polling = false;
   if (!l || busy) return;
+  sqShowLoad(l);
   $('load').hidden = false;
   $('load').textContent = (l.twoCores !== undefined ? (l.twoCores ? 'Two cores' : `One core${l.gaveUp ? ` (the second given up: ${['', 'it misread', 'a job came back late', 'barred after a failure, until power-off', 'a fault on it', 'it did not start'][l.gaveUp] || 'reason ' + l.gaveUp})` : ''}`) +
       ` · the second core's deepest stack ${l.stack1} B of 4352` + (l.fxOff ? ' · EFFECTS OFF (too busy)' : '') + (l.autoLight ? ' · effects at Light (Auto, busy)' : '') + '\n' : '') +
@@ -420,6 +520,8 @@ function makeLink(input, output) {
   const link = {
     get lost() { return input.state === 'disconnected' || output.state === 'disconnected'; },
     send: b => output.send(Array.from(b)),
+    sendAt: (b, t) => output.send(Array.from(b), t),     /* (0.9.24) the sequencer's notes, at their times */
+    onNote: null,                                       /* (0.9.24) the FM-1's own notes (page command 0x7B op 13) */
     next: ms => queue.length ? Promise.resolve(queue.shift()) : new Promise(res => {
       const w = v => { clearTimeout(t); res(v); };
       const t = setTimeout(() => { const i = waiters.indexOf(w); if (i >= 0) waiters.splice(i, 1); res(null); }, Math.max(ms, 0));
@@ -427,7 +529,7 @@ function makeLink(input, output) {
     }),
     close: () => { input.onmidimessage = null; },
   };
-  input.onmidimessage = e => { if (e.data[0] !== 0xF0) return; const b = new Uint8Array(e.data); if (waiters.length) waiters.shift()(b); else queue.push(b); };
+  input.onmidimessage = e => { if (e.data[0] !== 0xF0) { if (link.onNote) link.onNote(e.timeStamp, e.data); return; } const b = new Uint8Array(e.data); if (waiters.length) waiters.shift()(b); else queue.push(b); };
   return link;
 }
 function pairs() {
@@ -615,11 +717,12 @@ $('restoreFile').onchange = async () => {
 /* (0.9.22) the tabs */
 function showTab(t) {
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
-  for (const id of ['install', 'library', 'edit', 'waves']) $(id).hidden = id !== t;
+  for (const id of ['install', 'library', 'edit', 'seq', 'waves']) $(id).hidden = id !== t;
+  if (t === 'seq') setTimeout(() => sqDraw(), 0);   /* (after the page's script has run: at load, from the address) */
 }
 for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => { showTab(b.dataset.tab); history.replaceState(null, '', '#' + b.dataset.tab); };
-{ const h = location.hash.slice(1); if (['install', 'library', 'edit', 'waves'].includes(h)) showTab(h); }
-window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (['install', 'library', 'edit', 'waves'].includes(h)) showTab(h); });
+{ const h = location.hash.slice(1); if (['install', 'library', 'edit', 'seq', 'waves'].includes(h)) showTab(h); }
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (['install', 'library', 'edit', 'seq', 'waves'].includes(h)) showTab(h); });
 
 /* (0.9.22) the librarian: the FM-1's Internal memory read whole, changed here, the changed parts sent back */
 const lib = { img: null, orig: null, src: null, sel: null, notes: [] };   /* sel: { pane: 'fm'|'src', kind: 'v'|'m', i } */
@@ -1243,6 +1346,363 @@ $('edStore').onclick = async () => {
   catch (e) { $('edNotes').textContent = e.message; }
   busy = false; buttons(); edRender();
 };
+
+/* (0.9.24) the sequencer: a song played from here to the FM-1 (Web MIDI, each event sent ahead at its time), recorded
+   from the FM-1's own notes (page command 0x7B op 13), edited with the SY77's jobs, saved as a MIDI file */
+const sq = { song: null, name: '', tl: null, undo: [], playing: false, recording: false, tick: 0, startMs: 0, startTick: 0, cursor: 0,
+  timer: 0, raf: 0, mute: new Set(), solo: new Set(), armed: -1, sounding: new Map(), lastAt: 0, take: null, recFrom: 0, endAt: 0, countIn: 0 };
+const SQ_AHEAD = 150;                              /* ms of events sent ahead (Web MIDI sends each at its time) */
+const sqMs = () => 60000 / (Math.max(30, Math.min(250, +$('sqTempo').value || 120)) * SEQ.PPQ);   /* ms a clock */
+const sqTickAt = ms => sq.startTick + (ms - sq.startMs) / sqMs();
+const sqMsAt = tick => sq.startMs + (tick - sq.startTick) * sqMs();
+const sqAudible = t => sq.solo.size ? sq.solo.has(t) : !sq.mute.has(t);
+const canSeq = () => !!dev && !busy && !!evk;
+function sqNote(t) { $('sqNotes').textContent = t || ''; }
+function sqButtons() {
+  const on = canSeq(), has = !!sq.song;
+  $('sqPlay').disabled = !on || !has || (!sq.playing && SEQ.isEmpty(sq.song) && !sq.recording);
+  $('sqPlay').textContent = sq.playing ? 'Stop' : 'Play';
+  $('sqHome').disabled = !has;
+  $('sqRec').disabled = !on || !has || sq.armed < 0 || sq.playing || !atLeast(evk.version, '0.9.24');
+  $('sqRec').title = evk && !atLeast(evk.version, '0.9.24') ? 'Recording needs Evenkeel FM1 0.9.24 or later on the FM-1 (Install)' : 'Records into the armed track (R) from where the song is';
+  $('sqRec').classList.toggle('on', sq.recording);
+  $('sqSave').disabled = !has; $('sqUndo').disabled = !sq.undo.length || sq.recording;
+  const mOn = on && atLeast(evk.version, '0.9.23');
+  $('sqMulti').disabled = $('sqMultiGo').disabled = !mOn || sq.playing;
+  if (!$('sqMulti').options.length) for (let m = 0; m < 3; m++) for (let k = 0; k < 16; k++) $('sqMulti').append(new Option(`${MEMS[m]} multi ${k + 1}`, m * 16 + k));
+  if (!dev) $('sqLoad').textContent = '';
+  spFill(); spButtons();
+}
+function sqShowLoad(l) {
+  if (!sq.song) return;
+  $('sqLoad').innerHTML = '';
+  const b = document.createElement('b'); b.textContent = `${l.peak}%`;
+  $('sqLoad').append('FM-1 busy ', b, ` · voices ${l.fm} FM + ${l.wm} WM of ${l.limitFm} + ${l.limitWm}` + (l.cuts ? ` · cut back ${l.cuts}×` : ''));
+  $('sqLoad').classList.toggle('hot', l.peak >= 90);
+}
+/* ---- the song on screen: a row a track, its notes drawn over the song's length */
+function sqSet(song, name) {
+  sqStop();
+  sq.song = song; sq.name = name; sq.undo = []; sq.tick = 0; sq.mute.clear(); sq.solo.clear(); sq.armed = -1;
+  $('sqTempo').value = song.tempo;
+  sqRebuild(); sqLayout(); sqCards(); sqButtons();
+}
+function sqRebuild() { sq.tl = SEQ.timeline(sq.song); }
+function sqLength() { return Math.max(sq.tl ? sq.tl.length : 0, SEQ.barStart(sq.song, 9)); }   /* (an empty song: 8 bars to record into) */
+function sqTitle() {
+  const s = sq.song, bars = SEQ.lengthBars(s), b = s.beats, u = s.unit;
+  $('sqTitle').textContent = `${sq.name || 'New song'} · ${bars} bar${bars === 1 ? '' : 's'} · ${b}/${u}${s.meters.length ? ' (and changes)' : ''} · ${s.tempo} bpm`;
+}
+function sqLayout() {
+  const box = $('sqTracks'); box.replaceChildren();
+  if (!sq.song) { box.innerHTML = '<div class="emptyPane">Open a song, or <b>New song</b> to record one.</div>'; return; }
+  sqTitle();
+  const head = el('div', 'sqrow head');
+  head.append(el('span', '', 'Track'), el('span', '', 'Channel'), el('span', '', 'M'), el('span', '', 'S'), el('span', '', 'R'));
+  const ruler = document.createElement('canvas'); ruler.className = 'ruler'; head.append(ruler);
+  box.append(head);
+  const chain = SEQ.expandChain(sq.song);
+  for (let t = 0; t < 16; t++) {
+    const list = t < 15 ? sq.song.tracks[t] : chain.events, sm = SEQ.trackSummary(list);
+    const row = el('div', 'sqrow'); row.dataset.t = t;
+    const nm = el('span', 'nm'); nm.append(t < 15 ? `Track ${t + 1} ` : 'Patterns ', el('small', '', sm.notes ? `${sm.notes} notes` : list.length ? `${list.length} events` : 'empty'));
+    const ch = document.createElement('select');
+    for (let c = 0; c < 16; c++) ch.append(new Option(String(c + 1), String(c)));
+    ch.value = String(sq.song.channel[t]); ch.title = 'The MIDI channel it plays: the multi part of that number';
+    ch.onchange = () => { sqPush(); sq.song.channel[t] = +ch.value; sqChanged(); };
+    const tg = (cls, txt, on, f, title) => { const b = el('button', 'tg ' + cls + (on ? ' on' : ''), txt); b.title = title; b.onclick = f; return b; };
+    row.append(nm, ch,
+      tg('m', 'M', sq.mute.has(t), () => { sq.mute.has(t) ? sq.mute.delete(t) : sq.mute.add(t); sqSilence(); sqLayout(); }, 'Mute'),
+      tg('s', 'S', sq.solo.has(t), () => { sq.solo.has(t) ? sq.solo.delete(t) : sq.solo.add(t); sqSilence(); sqLayout(); }, 'Solo'),
+      t < 15 ? tg('r', 'R', sq.armed === t, () => { sq.armed = sq.armed === t ? -1 : t; sqLayout(); sqButtons(); }, 'Record into this track') : el('span'));
+    const cv = document.createElement('canvas'); cv.dataset.t = t;
+    cv.onclick = e => { const r = cv.getBoundingClientRect(); sqLocate(Math.max(0, (e.clientX - r.left) / r.width) * sqLength(), true); };
+    row.append(cv);
+    box.append(row);
+  }
+  const ph = el('div', 'sqhead'); ph.id = 'sqHead'; box.append(ph);
+  sqDraw();
+}
+function sqDraw() {
+  if (!sq.song || $('seq').hidden) return;
+  const len = sqLength(), chain = SEQ.expandChain(sq.song);
+  for (const cv of $('sqTracks').querySelectorAll('canvas')) {
+    const w = cv.clientWidth, h = cv.clientHeight; if (!w) continue;
+    const dpr = window.devicePixelRatio || 1; cv.width = w * dpr; cv.height = h * dpr;
+    const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+    const bars = SEQ.barAt(sq.song, len - 1), step = bars > 64 ? (bars > 160 ? 16 : 8) : 4;
+    if (cv.className === 'ruler') {
+      g.fillStyle = '#8894a0'; g.font = '10.5px ui-monospace, monospace';
+      for (let b = 1; b <= bars; b += step) g.fillText(String(b), SEQ.barStart(sq.song, b) / len * w + 2, 11);
+      continue;
+    }
+    g.fillStyle = '#1c242c';
+    for (let b = 1; b <= bars; b += step) g.fillRect(Math.floor(SEQ.barStart(sq.song, b) / len * w), 0, 1, h);
+    const t = +cv.dataset.t, list = t < 15 ? sq.song.tracks[t] : chain.events, sm = SEQ.trackSummary(list);
+    const quiet = !sqAudible(t);
+    g.fillStyle = quiet ? '#3a4450' : t === 15 ? '#48a8f8' : t === sq.armed ? '#f86848' : '#f8c038';
+    const span = Math.max(12, sm.hi - sm.lo + 1);
+    for (const e of list) {
+      if (e.kind !== SEQ.NOTE) { g.fillRect(e.tick / len * w, h - 2, 1, 2); continue; }
+      const y = h - 3 - (e.a - sm.lo + (span - (sm.hi - sm.lo + 1)) / 2) / span * (h - 6);
+      g.fillRect(e.tick / len * w, y, Math.max(1, e.gate / len * w), 2);
+    }
+  }
+  sqHead();
+}
+function sqHead() {
+  const box = $('sqTracks'), ph = $('sqHead'), cv = box.querySelector('canvas:not(.ruler)');
+  if (!ph || !cv || !sq.song) return;
+  const r = cv.getBoundingClientRect(), b = box.getBoundingClientRect();
+  ph.style.left = `${r.left - b.left + Math.min(1, sq.tick / sqLength()) * r.width}px`;
+  const bar = SEQ.barAt(sq.song, Math.floor(sq.tick)), [, u] = SEQ.meterAt(sq.song, bar);
+  const beat = Math.floor((sq.tick - SEQ.barStart(sq.song, bar)) / (SEQ.PPQ * 4 / u)) + 1;
+  $('sqPos').textContent = sq.countIn > 0 ? `Count-in ${sq.countIn}` : `Bar ${bar} · ${beat}`;
+}
+/* ---- playing: events sent ahead at their times; notes on remembered, so a stop, a mute or a jump lets them go */
+function sqSend(bytes, at) { try { dev.link.sendAt(bytes, at); } catch (e) { /* (the link went) */ } }
+function sqSchedule() {
+  if (!dev || dev.link.lost) { sqStop(); sqNote('The FM-1 went away: stopped.'); return; }
+  const now = performance.now(), ev = sq.tl.events;
+  for (;;) {
+    const until = sqTickAt(now + SQ_AHEAD), end = sq.recording ? Infinity : sq.tl.length;
+    while (sq.cursor < ev.length && ev[sq.cursor].tick < Math.min(until, end)) {
+      const e = ev[sq.cursor++], at = sqMsAt(e.tick), key = e.track * 2048 + e.ch * 128 + e.a;
+      if (e.kind === SEQ.ON) { if (!sqAudible(e.track)) continue; sq.sounding.set(key, (sq.sounding.get(key) || 0) + 1); }
+      else if (e.kind === SEQ.OFF) { const n = sq.sounding.get(key) || 0; if (!n) continue; if (n > 1) sq.sounding.set(key, n - 1); else sq.sounding.delete(key); }
+      else if (!sqAudible(e.track)) continue;
+      sq.lastAt = Math.max(sq.lastAt, at);
+      sqSend(SEQ.midiBytes(e), at);
+    }
+    if (until < end) return;
+    /* the end: round again, or stop there */
+    const endMs = sqMsAt(end);
+    sqRelease(endMs);
+    if (!$('sqLoop').checked) { sq.endAt = endMs; return; }
+    sq.startMs = endMs; sq.startTick = 0; sq.cursor = 0;
+  }
+}
+function sqRelease(at) {
+  for (const key of sq.sounding.keys()) { const ch = (key >> 7) & 15, n = key & 127; sqSend([0x80 | ch, n, 0], Math.max(at, sq.lastAt)); }
+  sq.sounding.clear();
+}
+function sqSilence() {          /* a mute or solo while playing: the notes of tracks no longer heard let go now */
+  if (!sq.playing) return;
+  const now = performance.now();
+  for (const [key] of [...sq.sounding]) if (!sqAudible(key >> 11)) { sqSend([0x80 | ((key >> 7) & 15), key & 127, 0], Math.max(now, sq.lastAt)); sq.sounding.delete(key); }
+  sqDraw();
+}
+function sqFrame() {
+  if (!sq.playing) return;
+  const now = performance.now();
+  if (sq.countIn > 0) { const left = Math.ceil((sq.startMs - now) / (sqMs() * SEQ.PPQ * 4 / SEQ.meterAt(sq.song, SEQ.barAt(sq.song, sq.startTick))[1])); sq.countIn = Math.max(0, left); }
+  let t = sqTickAt(now);
+  if ($('sqLoop').checked && !sq.recording && sq.tl.length) t = ((t % sq.tl.length) + sq.tl.length) % sq.tl.length;
+  sq.tick = Math.max(0, t);
+  if (sq.endAt && now >= sq.endAt) { sq.tick = sq.tl.length; sqStop(); return; }
+  sqHead();
+  sq.raf = requestAnimationFrame(sqFrame);
+}
+function sqStart(fromTick, leadMs = 40) {
+  sq.cursor = sq.tl.events.findIndex(e => e.tick >= fromTick); if (sq.cursor < 0) sq.cursor = sq.tl.events.length;
+  sq.startTick = fromTick; sq.startMs = performance.now() + leadMs; sq.lastAt = 0; sq.endAt = 0;
+  sq.playing = true;
+  sqSchedule();
+  sq.timer = setInterval(sqSchedule, 25);
+  sq.raf = requestAnimationFrame(sqFrame);
+  sqButtons();
+}
+function sqStop() {
+  if (!sq.playing) return;
+  clearInterval(sq.timer); cancelAnimationFrame(sq.raf);
+  const now = performance.now();
+  sqRelease(now);
+  if (sq.recording) sqRecordEnd(now);
+  sq.playing = false; sq.endAt = 0; sq.countIn = 0;
+  sqButtons(); sqHead();
+}
+function sqLocate(tick, bar) {
+  if (!sq.song) return;
+  if (bar) tick = SEQ.barStart(sq.song, SEQ.barAt(sq.song, Math.floor(tick)));
+  const was = sq.playing && !sq.recording;
+  if (sq.recording) return;
+  sqStop();
+  sq.tick = Math.max(0, Math.min(tick, sq.tl.length));
+  if (was) sqStart(sq.tick); else sqHead();
+}
+$('sqPlay').onclick = () => { if (sq.playing) { sqStop(); return; } if (sq.tick >= sq.tl.length) sq.tick = 0; sqNote(''); sqStart(sq.tick); };
+$('sqHome').onclick = () => sqLocate(0);
+$('sqTempo').onchange = () => {
+  const v = Math.max(30, Math.min(250, Math.round(+$('sqTempo').value || 120)));
+  if (sq.playing) { const now = performance.now(), t = sqTickAt(now); $('sqTempo').value = v; sq.startTick = t; sq.startMs = now; }   /* (on from here at the new speed) */
+  else $('sqTempo').value = v;
+  if (sq.song && sq.song.tempo !== v) { sq.song.tempo = v; sqTitle(); }
+};
+document.addEventListener('keydown', e => {
+  if ($('seq').hidden || !sq.song || e.target.closest('input, select, textarea')) return;
+  if (e.code === 'Space') { e.preventDefault(); if (!$('sqPlay').disabled) $('sqPlay').click(); }
+});
+/* ---- recording: the FM-1's notes (its keys, its MIDI in) with their times, into the armed track at Stop */
+$('sqRec').onclick = async () => {
+  if (sq.armed < 0 || sq.playing) return;
+  busy = true; while (polling) await new Promise(r => setTimeout(r, 20));
+  try { const r = await askKeys(1); if (!r) throw new Error('The FM-1 didn\'t start sending its notes.'); }
+  catch (e) { busy = false; sqNote(e.message); buttons(); return; }
+  busy = false;
+  const bar = SEQ.barAt(sq.song, Math.floor(sq.tick)), from = SEQ.barStart(sq.song, bar);
+  const count = +$('sqCount').value ? SEQ.barLength(sq.song, bar) : 0;
+  sq.recording = true; sq.recFrom = from;
+  sq.take = SEQ.takeRecorder(ms => sqTickAt(ms));
+  dev.link.onNote = (ts, d) => { if (sq.recording) sq.take.midi(ts, d); };
+  /* the count-in: a bar shown counting down (no click: channel 16 could be any voice), the song from the bar after */
+  const lead = count * sqMs();
+  sq.countIn = count ? SEQ.meterAt(sq.song, bar)[0] : 0;
+  sqNote(`Recording into track ${sq.armed + 1} from bar ${bar}${count ? ' after a bar\'s count-in' : ''}: play the FM-1. Stop (or the space bar) keeps it.`);
+  sqStart(from, 40 + lead);
+  sqButtons(); sqDraw();
+};
+async function askKeys(on) {
+  /* page command 0x7B op 13: the FM-1's notes sent to the page (0.9.24) */
+  dev.link.send(message(0x7B, [13, on]));
+  const end = Date.now() + 2000;
+  while (Date.now() < end) { const p = await dev.link.next(end - Date.now()); if (!p) break; const m = parseMessage(p); if (m && m.cmd === 0x7B) return true; }
+  return false;
+}
+function sqRecordEnd(now) {
+  sq.recording = false;
+  dev.link.onNote = null;
+  const to = Math.max(sq.recFrom + 1, Math.ceil(sqTickAt(now)));
+  /* (a note played a little early, in the count-in's last beat, belongs on the first) */
+  const take = sq.take.finish(now).map(e => e.tick < sq.recFrom && e.tick >= sq.recFrom - SEQ.PPQ / 2 ? { ...e, tick: sq.recFrom } : e).filter(e => e.tick >= sq.recFrom);
+  sq.take = null;
+  (async () => { while (busy || polling) await new Promise(r => setTimeout(r, 20)); polling = true; try { await askKeys(0); } catch (e) {} polling = false; })();
+  const notes = take.filter(e => e.kind === SEQ.NOTE).length;
+  if (!take.length) { sqNote('Nothing was played: the track is as it was.'); sqDraw(); return; }
+  sqPush();
+  const t = sq.armed, replace = $('sqRecMode').value === '1';
+  sq.song.tracks[t] = SEQ.mergeTake(sq.song.tracks[t], take.map(({ ch, ...e }) => e), sq.recFrom, replace ? to : 1e9, replace, +$('sqRecQ').value);
+  sq.song.barsMin = Math.max(sq.song.barsMin, SEQ.barAt(sq.song, to - 1));
+  sqNote(`Recorded ${notes} note${notes === 1 ? '' : 's'} into track ${t + 1}${$('sqRecQ').value !== '0' ? ', quantized' : ''}. Undo takes it back.`);
+  sqChanged();
+}
+/* ---- changes: undo, the timeline again (playing on from where it is) */
+function sqPush() { sq.undo.push(SEQ.cloneSong(sq.song)); if (sq.undo.length > 30) sq.undo.shift(); }
+function sqChanged() {
+  sqRebuild();
+  if (sq.playing && !sq.recording) {                /* (on from where it is, in the changed song) */
+    const now = performance.now(), from = sqTickAt(Math.max(now, sq.lastAt));
+    sqRelease(now);
+    sq.cursor = sq.tl.events.findIndex(e => e.tick >= from); if (sq.cursor < 0) sq.cursor = sq.tl.events.length;
+  }
+  sqLayout(); sqCards(); sqButtons();
+}
+$('sqUndo').onclick = () => { if (!sq.undo.length) return; sq.song = sq.undo.pop(); $('sqTempo').value = sq.song.tempo; sqChanged(); sqNote('Undone.'); };
+/* ---- files */
+$('sqOpen').onclick = () => $('sqFile').click();
+$('sqFile').onchange = async () => {
+  const f = $('sqFile').files[0]; $('sqFile').value = '';
+  if (f) await sqOpenFile(f);
+};
+async function sqOpenFile(f) {
+  const b = new Uint8Array(await f.arrayBuffer());
+  try {
+    const midi = String.fromCharCode(...b.subarray(0, 4)) === 'MThd' || String.fromCharCode(...b.subarray(0, 4)) === 'RIFF';
+    const song = midi ? SEQ.readMidiFile(b) : SEQ.readDiskSong(b);
+    if (!song) throw new Error(`${f.name} has no song (an SY77 disk file keeps one in its song area; a "Synth All" file has none).`);
+    sqSet(song, f.name.replace(/\.[^.]+$/, ''));
+    const used = song.channel.filter((c, t) => t < 15 ? song.tracks[t].length : SEQ.expandChain(song).events.length);
+    sqNote(`${f.name}: ${SEQ.lengthBars(song)} bars on channel${used.length === 1 ? '' : 's'} ${[...new Set(used.map(c => c + 1))].sort((a, b) => a - b).join(', ')}.` +
+      (midi ? '' : ' Its voices and multi are on the same disk: put them on the FM-1 in the Library, then play the multi here.'));
+  } catch (e) { sqNote(e.message); }
+}
+$('sqTracks').addEventListener('dragover', e => e.preventDefault());
+$('sqTracks').addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) sqOpenFile(f); });
+$('sqNew').onclick = () => { const s = SEQ.newSong(); s.barsMin = 8; s.tempo = Math.max(30, Math.min(250, +$('sqTempo').value || 120)); sqSet(s, ''); sq.armed = 0; sqLayout(); sqButtons(); sqNote('A new song, 8 bars: track 1 is armed. Record, play the FM-1, Stop.'); };
+$('sqSave').onclick = () => { if (sq.song) download(SEQ.toMidiFile(sq.song), `${sq.name || 'Evenkeel song'}.mid`); };
+/* ---- the multi that plays it */
+$('sqMultiGo').onclick = async () => {
+  const v = +$('sqMulti').value;
+  busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons();
+  try { await multiSelect(dev.link, Math.floor(v / 16), v % 16); $('sqMultiNote').textContent = `${MEMS[Math.floor(v / 16)]} multi ${v % 16 + 1}: each part plays its own channel.`; }
+  catch (e) { $('sqMultiNote').textContent = e.message; }
+  busy = false; buttons();
+};
+/* ---- the job, recording and pattern cards */
+function sqCards() {
+  $('sqCards').hidden = !sq.song;
+  if (!sq.song) return;
+  if (!$('sqJob').options.length) {
+    SEQ.JOBS.forEach((j, i) => $('sqJob').append(new Option(`${i + 1}. ${j.name}`, j.id)));
+    for (let t = 1; t <= 15; t++) $('sqJobTrack').append(new Option(`Track ${t}`, t));
+    for (const d of SEQ.DIVISIONS) $('sqRecQ').append(new Option(`1/${d}`, SEQ.quantizeTicks(d)));
+    sqJobArgs();
+  }
+  const used = sq.song.patterns.map((p, i) => [p, i + 1]).filter(([p]) => p.bars);
+  $('sqPatterns').textContent = used.length ? used.map(([p, n]) => `${n}: ${p.bars} bar${p.bars === 1 ? '' : 's'} ${p.beats}/${p.unit}, ${p.events.filter(e => e.kind === SEQ.NOTE).length} notes`).join(' · ') : 'No patterns yet.';
+  $('sqChain').value = SEQ.chainText(sq.song.chain);
+}
+function sqJobArgs() {
+  const j = SEQ.JOBS.find(j => j.id === $('sqJob').value), box = $('sqJobArgs'); box.replaceChildren();
+  $('sqJobTrack').disabled = !!j.all; $('sqJobBars').hidden = !!j.noRange;
+  $('sqJobTo').disabled = !!j.fromOnly || j.id === 'create';
+  for (const [label, key, def, a, b] of j.args) {
+    const row = el('div', 'knob'), lab = el('label', '', label);
+    let inp;
+    if (Array.isArray(a)) {
+      inp = document.createElement('select');
+      for (const v of a) inp.append(new Option(a.length === 2 && a[0] === 0 && a[1] === 1 ? (v ? 'Yes' : 'No') : key === 'div' ? `1/${v}` : String(v), String(v)));
+      inp.value = String(def);
+    } else { inp = document.createElement('input'); inp.type = 'number'; inp.min = a; inp.max = b; inp.value = def; inp.style.gridColumn = '2/4'; }
+    inp.dataset.key = key; row.append(lab, inp); box.append(row);
+  }
+}
+$('sqJob').onchange = sqJobArgs;
+$('sqJobGo').onclick = () => {
+  const j = SEQ.JOBS.find(j => j.id === $('sqJob').value), args = {};
+  for (const i of $('sqJobArgs').querySelectorAll('[data-key]')) args[i.dataset.key] = Math.round(+i.value);
+  const from = Math.max(1, +$('sqJobFrom').value || 1), to = Math.max(from, +$('sqJobTo').value || from);
+  if (j.id === 'clear' && !confirm('Clear the whole song (every track and the pattern track)?')) return;
+  sqPush();
+  sq.song = SEQ.runJob(sq.song, j.id, +$('sqJobTrack').value, from, to, args);
+  sqChanged();
+  $('sqJobNote').textContent = `${j.name}: done.`;
+};
+$('sqChainGo').onclick = () => {
+  try { const c = SEQ.parseChain($('sqChain').value); sqPush(); sq.song.chain = c; sqChanged(); $('sqChainNote').textContent = 'Set.'; }
+  catch (e) { $('sqChainNote').textContent = e.message; }
+};
+
+/* ---- the FM-1's own step patterns (space 2), played there (0x7B op 14) */
+function spButtons() {
+  const on = canSeq() && !!sq.song && atLeast(evk.version, '0.9.24') && evk.flashOk;
+  for (const id of ['spSend', 'spPlay', 'spStop']) $(id).disabled = !on;
+}
+function spFill() {
+  if ($('spTrack').options.length) return;
+  for (let t = 1; t <= 15; t++) $('spTrack').append(new Option(`Track ${t}`, t));
+  for (const [r, name] of SEQ.STEP_RATES) $('spRate').append(new Option(name, r));
+  $('spRate').value = '3';
+  for (let k = 1; k <= 16; k++) $('spSlot').append(new Option(`Pattern ${k}`, k));
+}
+async function spAsk(f) {
+  busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons();
+  try { await f(); } catch (e) { $('spNote').textContent = e.message; }
+  busy = false; buttons();
+}
+$('spSend').onclick = () => spAsk(async () => {
+  const k = +$('spSlot').value - 1, r = SEQ.stepPattern(sq.song, +$('spTrack').value, Math.max(1, +$('spBar').value || 1), +$('spSteps').value, +$('spRate').value);
+  const img = new Uint8Array(SEQ.STEP_SONG);
+  img.set([0x45, 0x4B, 0x53, 0x31], 0); img.set(r.bytes, SEQ.stepPatternAt(k));
+  $('spNote').textContent = 'Sending…';
+  await writeRanges(dev.link, 2, img, [[0, 4], [SEQ.stepPatternAt(k), 452]]);
+  const set = new Uint8Array(64); set[16] = Math.max(40, Math.min(250, sq.song.tempo));   /* (GLO's tempo: the song's) */
+  await writeRanges(dev.link, 1, set, [[16, 1]]);
+  const notes = r.bytes.subarray(4).reduce((a, v, i) => a + (i % 7 < 4 && v !== 0xFF ? 1 : 0), 0);
+  $('spNote').textContent = `Pattern ${k + 1} on the FM-1: ${notes} notes, ${$('spSteps').value} steps, ${sq.song.tempo} bpm` + (r.lost ? ` (${r.lost} notes didn't fit: more than four on a step)` : '') + '. Play it there, or from GLO, Patterns.';
+});
+$('spPlay').onclick = () => spAsk(async () => { const r = await editPattern(dev.link, +$('spSlot').value); $('spNote').textContent = r ? `The FM-1 plays pattern ${$('spSlot').value}. Stop, or GLO, Patterns, stops it.` : 'The FM-1 didn\'t start it.'; });
+$('spStop').onclick = () => spAsk(async () => { await editPattern(dev.link, 0); $('spNote').textContent = 'Stopped.'; });
+window.addEventListener('resize', () => sqDraw());
 
 buttons();
 </script>

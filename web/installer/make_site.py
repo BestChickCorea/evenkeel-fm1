@@ -19,6 +19,11 @@ lib_src = (here / "library.js").read_text()
 lib_names = re.findall(r"^export (?:async )?(?:function|const|class) (\w+)", lib_src, flags=re.M)
 lib_names += [n for line in re.findall(r"^export const (.+);$", lib_src, flags=re.M) for n in re.findall(r"(?:^|, )(\w+) =", line)]
 library = "const LIB = (() => {\n" + re.sub(r"^export ", "", lib_src, flags=re.M) + "\nreturn { " + ", ".join(sorted(set(lib_names))) + " };\n})();"
+# (0.9.24) sequencer.js: SEQ.readDiskSong, SEQ.timeline, ...
+seq_src = (here / "sequencer.js").read_text()
+seq_names = re.findall(r"^export (?:async )?(?:function|const|class) (\w+)", seq_src, flags=re.M)
+seq_names += [n for line in re.findall(r"^export const (.+);$", seq_src, flags=re.M) for n in re.findall(r"(?:^|, )(\w+) =", line)]
+sequencer = "const SEQ = (() => {\n" + re.sub(r"^export ", "", seq_src, flags=re.M) + "\nreturn { " + ", ".join(sorted(set(seq_names))) + " };\n})();"
 # the waves' names, as the FM-1 shows them (engine/evkp_ui.c kWaves, kCard)
 ui = (here.parent.parent / "engine" / "evkp_ui.c").read_text()
 def strings(name):
@@ -29,7 +34,7 @@ assert len(names) == 124, len(names)
 s = (here / "index.html").read_text()
 for k, v in (("@LINK@", link), ("@PKG@", base64.b64encode(raw).decode()), ("@TAIL@", base64.b64encode(tail.read_bytes()).decode()),
              ("@VERSION@", version), ("@WAVROM@", wavrom), ("@ROM@", base64.b64encode(rom.read_bytes()).decode()),
-             ("@NAMES@", json.dumps(names)), ("@LIBRARY@", library), ("@PRODUCT@", product), ("@SHA@", hashlib.sha256(raw).hexdigest())):
+             ("@NAMES@", json.dumps(names)), ("@LIBRARY@", library), ("@SEQUENCER@", sequencer), ("@PRODUCT@", product), ("@SHA@", hashlib.sha256(raw).hexdigest())):
     assert k in s, k
     s = s.replace(k, v)
 out.write_text(s)

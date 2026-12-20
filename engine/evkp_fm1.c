@@ -56,7 +56,7 @@ static void hostMulti(void* user, const uint8_t* image, uint32_t size, const uin
     int slot[64]; for (int i = 0; i < 64; ++i) slot[i] = -1;
     int used = 0;
     const int fresh = full || !f->playingMulti;
-    if (fresh) { lock(f, 1); evkp_arp_stop(&f->arp, &f->synth); evkp_seq_play(&f->seq, &f->synth, 0); evkp_all_off(&f->synth); }
+    if (fresh) { lock(f, 1); evkp_arp_stop(&f->arp, &f->synth); evkp_seq_play(&f->seq, &f->synth, f->ui.patPlay > 0); evkp_all_off(&f->synth); }
     for (int p = 0; p < 16; ++p) {
         evkp_multipart* q = &m.parts[p];
         if (q->voice == 0xFFFF || q->voice > 63) continue;
@@ -91,11 +91,22 @@ static void hostNote(void* user, int channel, int note, int vel)
     f->arp.channel = (int8_t)channel;
     if (vel) evkp_arp_note_on(&f->arp, &f->synth, note, vel); else evkp_arp_note_off(&f->arp, &f->synth, note);
     lock(f, 0);
+    if (f->noteOut) f->noteOut((vel ? 0x90 : 0x80) | (channel & 15), note & 127, vel & 127);
 }
 int evkp_fm1_fx_quality_now(const evkp_fm1* f)
 {
     const int q = f->settings.fxQuality;
     return q == 3 ? (f->fxAutoLight ? EVKP_FX_LIGHT : EVKP_FX_FULL) : q;
+}
+/* (0.9.24) a step pattern played: on the part the keys play (multi mode), at GLO's tempo */
+static void hostPattern(void* user, int pattern)
+{
+    evkp_fm1* f = (evkp_fm1*)user;
+    lock(f, 1);
+    evkp_seq_set(&f->seq, (float)(f->ui.set.arpBpm ? f->ui.set.arpBpm : 120), pattern < 0 ? 0 : pattern, 0, 0);
+    f->seq.channel = (int8_t)(f->ui.multi ? f->ui.part : 0);
+    evkp_seq_play(&f->seq, &f->synth, pattern >= 0);
+    lock(f, 0);
 }
 static void hostSettings(void* user, const evkp_ui_settings* s)
 {
@@ -109,6 +120,7 @@ static void hostSettings(void* user, const evkp_ui_settings* s)
     evkp_fm1_fx_refresh(f);                 /* (the global rack switched on or off, or edited) */
     /* (0.9.13: no arpeggio modes, only HOLD, the latch with the mode off; the sequencer gone from the panel) */
     evkp_arp_set(&f->arp, &f->synth, EVKP_ARP_OFF, s->arpRate, s->arpOct ? s->arpOct : 1, (float)(s->arpBpm ? s->arpBpm : 120), 0.5f, s->arpLatch);
+    f->seq.bpm = (float)(s->arpBpm >= 40 ? s->arpBpm : 120);    /* (0.9.24) GLO's tempo, for the pattern playing */
     lock(f, 0);
 }
 static void hostStored(void* user, int what) { (void)user; (void)what; }
@@ -129,7 +141,7 @@ void evkp_fm1_init(evkp_fm1* f, float sr, const uint8_t* rom, uint32_t romBytes,
     for (int m = 0; m < EVKP_MEMS; ++m) { h.images[m] = images[m]; h.sizes[m] = sizes[m]; }
     h.rom = rom; h.romBytes = romBytes;
     h.scope = f->scope; h.scopeAt = &f->scopeAt;
-    h.user = f; h.voice = hostVoice; h.multi = hostMulti; h.seq = 0; h.note = hostNote; h.settings = hostSettings; h.stored = hostStored;
+    h.user = f; h.voice = hostVoice; h.multi = hostMulti; h.seq = 0; h.note = hostNote; h.settings = hostSettings; h.pattern = hostPattern; h.stored = hostStored;
     evkp_ui_init(&f->ui, &h, fb, 0);
     f->settings = f->ui.set;
 }
@@ -186,7 +198,7 @@ void evkp_fm1_midi(evkp_fm1* f, int st, int d1, int d2)
 void evkp_fm1_render_voices(evkp_fm1* f, float* const g[4], int n)
 {
     if (n > EVKP_FM1_BLOCK) n = EVKP_FM1_BLOCK;
-    evkp_arp_render_groups(&f->arp, &f->synth, g, n);     /* (the mode off: the whole block in one render) */
+    evkp_seq_render_groups(&f->seq, &f->arp, &f->synth, g, n);   /* (0.9.24: a pattern's steps at the block's start; the block whole) */
 }
 /* The output's dynamics (0.9.1), after the master gain, in runs of 16: the run's peak first, so the gain is down
  * before the peak passes (16 samples of look at no delay). Glue: 3:1 above 0.35 (9 dB under full scale) with 3 dB

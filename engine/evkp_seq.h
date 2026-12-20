@@ -36,7 +36,7 @@ void evkp_seq_play(evkp_seq* q, evkp_synth* s, int on);
 void evkp_seq_set(evkp_seq* q, float bpm, int pattern, int click, int replace);
 /* a note played live while recording: put on its nearest step (velocity 0: let go, ignored) */
 void evkp_seq_record(evkp_seq* q, int note, int vel, int gate);
-/* evkp_arp_render_groups with the steps on their samples */
+/* evkp_arp_render_groups with the steps that fall due started first (0.9.24: on the block's first sample) */
 void evkp_seq_render_groups(evkp_seq* q, evkp_arp* a, evkp_synth* s, float* const g[4], int n);
 float evkp_seq_step_beats(int rate);                             /* a step's length in beats */
 #endif

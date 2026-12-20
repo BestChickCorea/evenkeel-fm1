@@ -362,6 +362,8 @@ export async function multiWrite(link, off, bytes) {
 }
 export async function multiStore(link, k) { const r = await ask(link, 0x7B, [11, k]); if (r[0]) throw new Error('The FM-1 couldn\'t store it.'); }
 export async function multiSelect(link, mem, k) { const r = await ask(link, 0x7B, [12, mem, k]); if (r[0]) throw new Error('The FM-1 couldn\'t take that multi.'); }
+/* (0.9.24) the FM-1's own step pattern v (1-16) played there, 0 stopped */
+export async function editPattern(link, v) { const r = await ask(link, 0x7B, [14, v]); return r[0] === 0; }
 export async function editSelect(link, mem, k) { const r = await ask(link, 0x7B, [4, mem, k]); if (r[0]) throw new Error('The FM-1 couldn\'t take that voice.'); }
 /* a backup file: "EKFM1BAK", then the three parts' lengths, then the parts (the emulator page's format too) */
 export function backupFile(parts) {

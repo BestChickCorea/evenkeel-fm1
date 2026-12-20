@@ -93,31 +93,23 @@ void evkp_seq_record(evkp_seq* q, int note, int vel, int gate)
     for (int i = 0; i < EVKP_SEQ_NOTES; ++i)
         if (st->note[i] == EVKP_SEQ_NONE) { st->note[i] = (uint8_t)note; st->vel = (uint8_t)vel; st->gate = (uint8_t)(gate < 5 ? 5 : gate > 100 ? 100 : gate); q->changed = 1; return; }
 }
+/* (0.9.24) the steps start on the block's first sample: a block never split (0.9.13 took the sequencer off for the
+   splitting's cost), so a step is up to one block late (128 samples, 2.9 ms) */
 void evkp_seq_render_groups(evkp_seq* q, evkp_arp* a, evkp_synth* s, float* const g[4], int n)
 {
     if (q->request) { evkp_seq_play(q, s, q->request == 1); q->request = 0; }
-    int done = 0;
-    while (done < n) {
-        int k = n - done;
-        if (q->playing) {
-            while (q->untilStep <= 0.f) fire(q, s);
-            if (q->untilOff >= 0.f && q->untilOff <= 0.f) { release(q, s); q->untilOff = -1.f; }
-            float next = q->untilStep;
-            if (q->untilOff > 0.f && q->untilOff < next) next = q->untilOff;
-            const int ks = (int)next + ((float)(int)next < next ? 1 : 0);
-            if (ks < k) k = ks < 1 ? 1 : ks;
-        }
-        float* const gg[4] = {g[0] + done, g[1] + done, g[2] + done, g[3] + done};
-        evkp_arp_render_groups(a, s, gg, k);
-        if (q->clickEnv > 0.0005f)
-            for (int i = 0; i < k; ++i) {
-                float ph = q->clickPh; ph -= (float)(int)ph;
-                const float tri = ph < 0.5f ? 4.f * ph - 1.f : 3.f - 4.f * ph;
-                const float v = tri * q->clickEnv;
-                gg[0][i] += v; gg[1][i] += v;
-                q->clickPh = ph + q->clickInc; q->clickEnv *= 0.9985f;
-            }
-        if (q->playing) { q->untilStep -= (float)k; if (q->untilOff > 0.f) { q->untilOff -= (float)k; if (q->untilOff <= 0.f) q->untilOff = 0.f; } }
-        done += k;
+    if (q->playing) {
+        if (q->untilOff >= 0.f && q->untilOff <= 0.f) { release(q, s); q->untilOff = -1.f; }
+        while (q->untilStep <= 0.f) fire(q, s);
     }
+    evkp_arp_render_groups(a, s, g, n);
+    if (q->clickEnv > 0.0005f)
+        for (int i = 0; i < n; ++i) {
+            float ph = q->clickPh; ph -= (float)(int)ph;
+            const float tri = ph < 0.5f ? 4.f * ph - 1.f : 3.f - 4.f * ph;
+            const float v = tri * q->clickEnv;
+            g[0][i] += v; g[1][i] += v;
+            q->clickPh = ph + q->clickInc; q->clickEnv *= 0.9985f;
+        }
+    if (q->playing) { q->untilStep -= (float)n; if (q->untilOff > 0.f) { q->untilOff -= (float)n; if (q->untilOff <= 0.f) q->untilOff = 0.f; } }
 }

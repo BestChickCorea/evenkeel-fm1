@@ -89,7 +89,10 @@ if (process.env.TEST_EDITOR) {
   await L.editStore(link, 20);
   const img3 = await L.readSpace(link, 0, () => {}, 48);
   ok(img3[0x2000 + 1376 * 20 + 63] === 77 && img3[0x2000 + 1376 * 20 + 159] === 9, 'editor: stored to Internal B05');
-  if (process.env.TEST_EDITOR === '23') {
+  if (process.env.TEST_EDITOR === '24') {
+    ok(await L.editPattern(link, 3) && await L.editPattern(link, 0), 'the FM-1\'s own step pattern played, stopped (0x7B op 14)');
+  }
+  if (process.env.TEST_EDITOR >= '23') {
     const v = new Uint8Array(1376).fill(5); v[0] = 10; v[1375] = 99;
     await L.editAudition(link, v);
     rec = await L.editRead(link);

@@ -776,6 +776,14 @@ static void page_load(uint8_t* b)
 #define PAGE_HEAD_CRC head_crc()
 /* (0.9.22) the page's editor (evk_page.c 0x7B): the panel's edit buffer, changed from the page */
 static void page_reply(uint32_t cmd, int status, uint32_t a);
+/* (0.9.24) the FM-1's notes to the page (page command 0x7B op 13): a USB-MIDI event packet, cable 0 */
+static uint8_t keys_out;
+static uint32_t keys_out_link;
+static void keys_send(int st, int d1, int d2)
+{
+    if (!keys_out || keys_out_link != midi_out_link()) return;
+    (void)midi_out_try((uint32_t)(st >> 4) | (uint32_t)st << 8 | (uint32_t)(d1 & 127) << 16 | (uint32_t)(d2 & 127) << 24);
+}
 static void page_edit(const uint8_t* b, uint32_t n)
 {
     evkp_ui* const ui = &fm1.ui;
@@ -814,6 +822,11 @@ static void page_edit(const uint8_t* b, uint32_t n)
         page_reply(0x7B, 0, off);
     } else if (b[0] == 11 && n >= 2u && b[1] < 16u) { evkp_ui_store_multi_to(ui, b[1]); page_reply(0x7B, 0, b[1]); }
     else if (b[0] == 12 && n >= 3u && b[1] < 3u && b[2] < 16u) { evkp_ui_select_multi(ui, b[1], b[2]); page_reply(0x7B, 0, 0); }
+    /* (0.9.24) the notes played on the FM-1 (its keys, the TRS jack) sent to the page, for its sequencer to record:
+       [13 on] -> 0x7B status; off again when the USB link is new */
+    /* (0.9.24) [14 v]: step pattern v (1-16) played by the FM-1 itself (the song in space 2), 0 stopped */
+    else if (b[0] == 14 && n >= 2u && b[1] <= EVKP_SEQ_PATTERNS) { evkp_ui_pattern(ui, b[1]); page_reply(0x7B, 0, b[1]); }
+    else if (b[0] == 13 && n >= 2u) { keys_out = b[1] ? 1u : 0u; keys_out_link = midi_out_link(); page_reply(0x7B, 0, keys_out); }
     else page_reply(0x7B, 1, 0);
 }
 #define PAGE_EDIT page_edit
@@ -947,6 +960,7 @@ static void app_main(void)
     images[1] = (uint8_t*)SOUND(evk_sound.p1);
     images[2] = (uint8_t*)SOUND(evk_sound.p2);
     fm1.lock = audio_lock;
+    fm1.noteOut = keys_send;               /* (0.9.24) */
     evkp_fm1_init(&fm1, 24000000.f / 544.f, SOUND(evk_sound.rom), evk_sound.romSplit, images, sizes, draw_px);
     evkp_set_rom_tail(&fm1.synth, 0, evk_sound.romSplit);
     const int kept = load_state();
@@ -1073,10 +1087,13 @@ static void app_main(void)
         }
         /* MIDI in (USB, the TRS jack (0.9.18); the ring usb.c and midi_uart.c fill) */
         while (mi_r != mi_w) {
-            const uint32_t pkt = midi_in_q[mi_r % MQ];
+            const uint32_t pkt = midi_in_q[mi_r % MQ], src = midi_in_source[mi_r % MQ];
             mi_r++;
             const uint32_t st = (pkt >> 8) & 0xFFu;
-            if (st >= 0x80u && st < 0xF0u) evkp_fm1_midi(&fm1, (int)st, (int)((pkt >> 16) & 0x7Fu), (int)((pkt >> 24) & 0x7Fu));
+            if (st >= 0x80u && st < 0xF0u) {
+                evkp_fm1_midi(&fm1, (int)st, (int)((pkt >> 16) & 0x7Fu), (int)((pkt >> 24) & 0x7Fu));
+                if (src == 2u && (st & 0xF0u) != 0xC0u) keys_send((int)st, (int)((pkt >> 16) & 0x7Fu), (int)((pkt >> 24) & 0x7Fu));   /* (0.9.24) the TRS jack's notes too */
+            }
         }
         if (midi_usb_lost) { midi_usb_lost = 0; audio_lock(1); evkp_all_off(&fm1.synth); audio_lock(0); }   /* (0.9.18) the keyboard's notes, let go */
         if (midi_in_overflow) { midi_in_overflow = 0; audio_lock(1); evkp_all_off(&fm1.synth); audio_lock(0); }

@@ -110,6 +110,7 @@ static void sim_load(uint8_t* b) { b[0] = 41; b[1] = 77; b[2] = 16; b[3] = 16; b
 #define PAGE_TAIL_PTR (flash + TAIL_AT)
 #define PAGE_HEAD_CRC sim_head_crc
 /* (0.9.22) the editor (0x7B): an edit buffer, the internal memory's voices taken into it and stored from it */
+static int sim_keys, sim_pat;
 static uint8_t sim_rec[1376], sim_mrec[170]; static int sim_mem, sim_k, sim_edited, sim_edits, sim_mmem, sim_mk, sim_medited, sim_multi;
 static void page_reply(uint32_t cmd, int status, uint32_t a);
 static void sim_edit(const uint8_t* b, uint32_t n)
@@ -127,6 +128,9 @@ static void sim_edit(const uint8_t* b, uint32_t n)
     else if (b[0] == 10 && n >= 4u) { const uint32_t k = n - 3u; if (off + k > sizeof sim_mrec || k > 48u) { page_reply(0x7B, 1, off); return; } memcpy(sim_mrec + off, b + 3, k); sim_medited = 1; sim_edits++; page_reply(0x7B, 0, off); }
     else if (b[0] == 11 && n >= 2u && b[1] < 16u) { memcpy(internal + 0x1000 + 170u * b[1], sim_mrec, 170); sim_mmem = 0; sim_mk = b[1]; sim_medited = 0; page_reply(0x7B, 0, b[1]); }
     else if (b[0] == 12 && n >= 3u && b[1] < 3u && b[2] < 16u) { sim_mmem = b[1]; sim_mk = b[2]; sim_multi = 1; sim_medited = 0; if (b[1] == 0) memcpy(sim_mrec, internal + 0x1000 + 170u * b[2], 170); else memset(sim_mrec, 0, sizeof sim_mrec); page_reply(0x7B, 0, 0); }
+    else if (b[0] == 14 && n >= 2u && b[1] <= 16) { sim_pat = b[1]; fprintf(stderr, "sim: pattern %d\n", sim_pat); page_reply(0x7B, 0, b[1]); }
+    else if (b[0] == 13 && n >= 2u) { sim_keys = b[1] != 0; page_reply(0x7B, 0, sim_keys);
+        if (sim_keys) { const uint8_t on[4] = {0x09, 0x90, 60, 100}; (void)on; fprintf(stderr, "sim: keys to the page\n"); } }
     else page_reply(0x7B, 1, 0);
 }
 #define PAGE_EDIT sim_edit
