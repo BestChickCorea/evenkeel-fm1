@@ -13,6 +13,17 @@ mkdirSync(S, { recursive: true }); mkdirSync(W, { recursive: true });
 for (const f of ['server.mjs', 'dict.mjs', 'dict.wasm', 'reference.mjs', 'names.json']) copyFileSync(here + f, S + f);
 copyFileSync(here + '../../web/installer/fm1link.js', W + 'fm1link.js');
 copyFileSync(icon, out + '/icon.png');
+copyFileSync(here + '../../LICENSE', out + '/LICENSE');
+copyFileSync(here + '../../LICENSES/AGPL-3.0-or-later.txt', out + '/AGPL-3.0-or-later.txt');
+writeFileSync(out + '/THIRD-PARTY-NOTICES.txt', `Evenkeel FM1's MCP server (AGPL-3.0-or-later, see LICENSE) carries these packages for USB MIDI, each under its
+own licence, whose text is beside it in node_modules:
+  @julusian/midi (MIT, node_modules/@julusian/midi/LICENSE), with RtMidi (Copyright (c) 2003-2023 Gary P. Scavone,
+    MIT-style: its notice heads node_modules/@julusian/midi/vendor/rtmidi/RtMidi.h)
+  node-addon-api (MIT, node_modules/node-addon-api/LICENSE.md)
+  pkg-prebuilds (MIT, node_modules/pkg-prebuilds/LICENSE)
+  tslib (0BSD, node_modules/tslib/LICENSE.txt)
+The source: https://github.com/BestChickCorea/evenkeel-fm1 (tools/fm1-mcp).
+`);
 const pkg = JSON.parse(readFileSync(here + 'package.json', 'utf8'));
 writeFileSync(out + '/package.json', JSON.stringify({ name: pkg.name, version: pkg.version, private: true, type: 'module', dependencies: pkg.dependencies }, null, 2) + '\n');
 const src = readFileSync(here + 'server.mjs', 'utf8');

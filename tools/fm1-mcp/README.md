@@ -5,13 +5,16 @@ Lets an assistant (Claude, or any app that speaks the Model Context Protocol) ch
 playing, finds the settings it needs, changes them (heard at once), plays notes for you to judge, undoes, and stores
 when you ask.
 
-It needs an FM-1 running **Evenkeel FM1 0.9.23 or later**, plugged in over USB, and **Node.js 20 or later**.
+It needs an FM-1 running **Evenkeel FM1 0.9.23 or later**, plugged in over USB. Run by hand (not as the desktop extension) it needs **Node.js 20 or later**.
 
 ## Set up
 
-The easy way, with the Claude desktop app: double-click **Evenkeel FM1.mcpb** (or Settings, Extensions, Install
+The easy way, with the Claude desktop app: download **Evenkeel FM1.mcpb** from the
+[Releases](https://github.com/BestChickCorea/evenkeel-fm1/releases) (0.9.25 on), double-click it (or Settings, Extensions, Install
 extension) and choose Install. It carries everything it needs. (It's a desktop extension, like desktop Evenkeel's
-Evenkeel.mcpb, not a plugin: the Plugins page's Upload doesn't take it.)
+Evenkeel.mcpb, not a plugin: the Plugins page's Upload doesn't take it.) Besides this project's code (AGPL-3.0-or-later)
+it carries four packages for USB MIDI under their own licences, MIT and 0BSD: @julusian/midi with RtMidi,
+node-addon-api, pkg-prebuilds and tslib; THIRD-PARTY-NOTICES.txt inside it lists them.
 
 `node make_mcpb.mjs OUT icon.png`, then `npm install --omit=dev` and zip OUT's contents as `Evenkeel FM1.mcpb`, builds
 it. By hand, instead:

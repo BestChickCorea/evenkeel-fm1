@@ -30,6 +30,8 @@ jobs:
 
           Download \`Evenkeel-FM1-${TAG#v}.zip\`, unzip it, and open \`Evenkeel FM1.html\` in Chrome or Edge
           (Web MIDI). Connect, Install, then Send the sounds. \`Evenkeel FM1 Emulator.html\` tries it in the browser first.
+          \`Evenkeel FM1.mcpb\` (from 0.9.25 on) lets Claude edit the FM-1's sounds: with the Claude desktop app open, double-click it
+          and choose Install (see [tools/fm1-mcp](https://github.com/${{ github.repository }}/tree/main/tools/fm1-mcp)).
           Going back to stock, backups and the rescue script: see [Installing](https://github.com/${{ github.repository }}#installing).
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
