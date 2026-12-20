@@ -1,0 +1,11 @@
+{
+  "name": "evenkeel-fm1-mcp",
+  "version": "0.9.26",
+  "description": "An MCP server for an M-VAVE FM-1 running Evenkeel FM1: an assistant reads and changes its sound by name, live over USB MIDI.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "bin": { "evenkeel-fm1-mcp": "server.mjs" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "@julusian/midi": "^3.0.0" },
+  "scripts": { "test": "node test_mcp.mjs" }
+}

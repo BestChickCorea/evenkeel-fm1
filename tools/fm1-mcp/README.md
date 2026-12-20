@@ -1,0 +1,56 @@
+# Evenkeel FM1: an MCP server
+
+Lets an assistant (Claude, or any app that speaks the Model Context Protocol) change the FM-1's sound by name, live:
+"make it darker", "give it a slower attack and a longer tail", "more like a bell". It reads the voice the FM-1 is
+playing, finds the settings it needs, changes them (heard at once), plays notes for you to judge, undoes, and stores
+when you ask.
+
+It needs an FM-1 running **Evenkeel FM1 0.9.23 or later**, plugged in over USB, and **Node.js 20 or later**.
+
+## Set up
+
+1. In this folder: `npm install` (it fetches one package, `@julusian/midi`, for USB MIDI).
+2. Add it to your assistant. For the Claude desktop app: Settings, Developer, Edit config, and add to
+   `claude_desktop_config.json`:
+
+   ```json
+   {
+     "mcpServers": {
+       "evenkeel-fm1": { "command": "node", "args": ["/full/path/to/tools/fm1-mcp/server.mjs"] }
+     }
+   }
+   ```
+
+   For Claude Code: `claude mcp add evenkeel-fm1 -- node /full/path/to/tools/fm1-mcp/server.mjs`. Other apps: a stdio
+   server, run as `node server.mjs`.
+3. Restart the app. Ask it, for example: "What's the FM-1 playing?", then "make it warmer and give it a slow swell".
+
+On Windows, only one program can use the FM-1's MIDI port at a time: close the installer page (and any MIDI app using
+the FM-1) while the assistant works with it. On a Mac they can share it.
+
+## What it can do
+
+| Tool | |
+| --- | --- |
+| `fm1_status` | what's playing: the voice or multi, its mode and elements, whether it's edited, how busy the FM-1 is |
+| `describe_voice` | the voice in words: its elements, algorithm, operators, waves, filters, effects |
+| `list_parameters` | every setting as the FM-1's panel has it: id, page, name, value, real units, range, choices |
+| `set_parameters` | changes settings (several at once, one undo step), heard at once; nothing is stored |
+| `undo` | puts back the last change |
+| `play_notes` | plays notes or a chord so you can hear it (the assistant can't) |
+| `list_voices`, `select_voice` | the Internal, Preset 1 and Preset 2 voices; another one played |
+| `store_voice` | stores the voice in an Internal slot, with a name (only when you ask; it replaces what's there) |
+| `reference` | how the settings shape a sound: voice, fm, envelopes, filters, samples, effects, recipes |
+
+## How it knows the settings
+
+`dict.wasm` is the FM-1's own panel code (`engine/evkp_ui.c`) built to WebAssembly: the settings' names, pages,
+ranges, units and how a knob turns them are the firmware's, so they can't drift. A change is made there as a knob
+makes it, and the bytes that changed are written to the FM-1's edit buffer (page command 0x7B), as the installer
+page's Edit tab does.
+
+## Building and testing
+
+- `./build.sh ROM.ekpr P1.img P2.img` builds `dict.wasm` (clang with the wasm32 target) and `names.json` (the factory
+  voices' names).
+- `node test_mcp.mjs FM1SIM FLASH` runs every tool against the simulated FM-1 (`firmware/tests/fm1sim.c`).

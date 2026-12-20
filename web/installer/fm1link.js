@@ -309,6 +309,12 @@ export async function readSpace(link, k, progress = () => {}, step = 32) {   /* 
   }
   return b;
 }
+/* a few bytes of a memory (0x73: at most 48 from 0.9.22) */
+export async function readBytes(link, k, off, n) {
+  const r = await ask(link, 0x73, [k, ...u32(off), n]);
+  if (r.length !== n) throw new Error('The FM-1 sent a short answer.');
+  return r;
+}
 export async function writeRanges(link, k, img, ranges, progress = () => {}) {
   const total = ranges.reduce((a, [o, n]) => a + n, 0);
   let done = 0;
