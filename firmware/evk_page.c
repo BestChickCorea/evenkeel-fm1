@@ -13,7 +13,7 @@
  *                       driver's, negated), 3 flash writes are off (the flash check at start failed)
  *   0x72 tail done   checks the tail (CRC32) and plays it -> 0x72 status
  *   0x73 read        space(1) offset(4) len(1, <= 32) -> 0x73 the bytes (space 0 the internal memory, 1 the
- *                    settings, 2 the patterns)
+ *                    settings; until 0.9.24, 2 the step sequencer's patterns)
  *   0x74 write       space(1) offset(4) data(<= 512): into the RAM copies -> 0x74 status offset
  *   0x75 commit      the written memories kept (flash) and played -> 0x75 status
  *   0x77 swap write  offset(4) data(<= 512): a swapped wave ROM into the tail's flash, in order, whole sectors (the
@@ -35,8 +35,7 @@
  *                       [8] -> 0x7B status memory slot edited multi; [9 off(2) n] -> 0x7C its bytes (170);
  *                       [10 off(2) data]: written, played; [11 k]: stored to internal multi k; [12 memory slot]: that
  *                       multi taken in, multi mode. (0.9.24) [13 on]: the notes played on the FM-1 (its keys,
- *                       the TRS jack) sent out to the page as MIDI, until it says 0 or the USB link is new; [14 v]: step
- *                       pattern v (1-16, space 2's) played by the FM-1 itself at GLO's tempo, 0 stopped. Without
+ *                       the TRS jack) sent out to the page as MIDI, until it says 0 or the USB link is new. Without
  *                       PAGE_EDIT: status 2
  *   0x76 load        -> 0x76: the busiest audio half of the last 0.1-0.2 s and since start (% of its time), the element
  *                       voice limits (FM, WM), the element voices in use (FM, WM), the cuts so far, flash ok;

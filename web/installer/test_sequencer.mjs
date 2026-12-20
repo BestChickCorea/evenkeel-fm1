@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-Evenkeel-FM1-JieLi-SDK-exception
 // The sequencer's song (sequencer.js), on its own:  node test_sequencer.mjs [DISK.T0x ...]
 //   a song made here: the pattern track laid out with its repeats, the timeline, a MIDI file written and read back,
-//   the edit jobs, a recorded take, the FM-1's step pattern; with SY77 disk files, each one's song read and played
+//   the edit jobs, a recorded take, the song written into an SY77 disk file; with SY77 disk files, each one's song read and played
 //   back through a MIDI file. (0.9.24: checked against desktop Evenkeel's core/Sequence.cpp on 21 SY77 disks: the
 //   timelines, MIDI files and jobs the same, byte for byte.)
 import * as Q from './sequencer.js';
@@ -45,14 +45,21 @@ const rec = Q.takeRecorder(ms => ms / 5);
 rec.midi(100, [0x90, 60, 100]); rec.midi(340, [0x80, 60, 0]); rec.midi(500, [0x91, 62, 90]);
 const tk = rec.finish(1000);
 ok(tk.length === 2 && tk[0].tick === 20 && tk[0].gate === 48 && tk[1].gate === 100, 'live MIDI as a take, notes closed at the end');
-const sp = Q.stepPattern(s, 1, 1, 16, 3);
-ok(sp.bytes[0] === 16 && sp.bytes[4] === 60 && sp.bytes[4 + 7 * 4] === 62 && sp.bytes[4 + 7 + 6] === 1 && sp.lost === 0, 'a step pattern: notes on their steps, held notes tied');
+// written into an SY77 disk file (a blank one here: the song area's header and nothing else) and read back
+const blank = new Uint8Array(0x11400); blank.set(new TextEncoder().encode('COM-KSEQSY1_SEQ '), 0x10800);
+const w = Q.writeDiskSong(blank, s, 'test'), r = Q.readDiskSong(w.bytes);
+ok(key(Q.timeline(r)) === key(tl) && r.tempo === 100 && Q.chainText(r.chain) === '1 [ 2 ]x3 1' && r.patterns[1].beats === 3 && w.bytes.length % 1024 === 0 &&
+  String.fromCharCode(...w.bytes.subarray(0x10822, 0x1082A)) === 'TEST    ', 'an SY77 disk file written and read back: the same song');
+let refused = false; try { Q.writeDiskSong(new Uint8Array(0x11400), s); } catch (e) { refused = true; }
+ok(refused, 'a file with no song area: refused');
 for (const f of process.argv.slice(2)) {
   const d = Q.readDiskSong(new Uint8Array(readFileSync(f)));
   if (!d) { ok(true, `${f.split('/').pop()}: no song`); continue; }
   const t1 = Q.timeline(d), t2 = Q.timeline(Q.readMidiFile(Q.toMidiFile(d)));
   const k = t => t.events.filter(e => e.kind <= 1).map(e => [e.tick, e.ch, e.kind, e.a, e.b].join()).sort().join(';');
   ok(k(t1) === k(t2), `${f.split('/').pop()}: ${Q.lengthBars(d)} bars, ${t1.events.length} events, through a MIDI file`);
+  const raw = new Uint8Array(readFileSync(f)), back = Q.readDiskSong(Q.writeDiskSong(raw, d).bytes);
+  ok(JSON.stringify(Q.timeline(back)) === JSON.stringify(t1), `${f.split('/').pop()}: written back into its disk file, the same song`);
 }
 console.log(failed ? `${failed} FAILED` : 'all ok');
 process.exit(failed ? 1 : 0);

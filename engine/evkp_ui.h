@@ -11,7 +11,7 @@
 #define EVKP_UI_H_INCLUDED
 #include <stdint.h>
 #include "evkp.h"
-#include "evkp_seq.h"
+#include "evkp_arp.h"
 
 enum { EVKP_UI_W = 240, EVKP_UI_H = 240, EVKP_UI_KEYS = 27, EVKP_UI_LEDS = 42 };
 enum { EVKP_BTN_FX, EVKP_BTN_SCL, EVKP_BTN_ENV, EVKP_BTN_LFO, EVKP_BTN_EDIT, EVKP_BTN_GLO, EVKP_BTN_HOME, EVKP_BTN_SAVE,
@@ -29,7 +29,7 @@ typedef struct {
     uint8_t magic, velCurve, fixedVel, wheel2Cc, footCc, keysCh, rxCh, local, notesRx, progChange, device, master;
     uint8_t arpMode, arpRate, arpOct, arpLatch, arpBpm, octave;
     int8_t transpose, fineTune;                               /* SCL's tuning page: the keys' note shift and fine tune */
-    uint8_t seqGate, seqClick, seqRecMode;   /* SEQ: new notes' gate (%), the click, live recording (overdub, replace) */
+    uint8_t seqGate, seqClick, seqRecMode;   /* (unused since 0.9.24: the step sequencer's, removed) */
     uint8_t playMode;                         /* 0 voice, 1 multi */
     uint8_t multiMem, seqPattern, seqJob;
     int8_t seqAmount;
@@ -59,9 +59,7 @@ typedef struct {
     void (*note)(void* user, int channel, int note, int velocity);   /* velocity 0: off (channel: the part, in multi mode) */
     /* play this multi (its record, 170 bytes, whose parts play voices of image) */
     void (*multi)(void* user, const uint8_t* image, uint32_t imageSize, const uint8_t* record, int full);
-    evkp_seq* seq;                       /* the step sequencer (its song too), run by the host's audio */
     void (*settings)(void* user, const evkp_ui_settings* s);    /* GLO or ARP changed: apply */
-    void (*pattern)(void* user, int pattern);   /* (0.9.24) play the step pattern 0-15 (the song's), or -1 stop */
     void (*stored)(void* user, int what);                       /* 1: Internal changed (keep it), 16: the settings */
     /* (0.9.17) FLOW's live picture: the output, every second sample, in a ring of EVKP_SCOPE_N (scopeAt: the count
        written so far) */
@@ -99,8 +97,6 @@ typedef struct {
     /* multi mode: the multi (memory, slot), its edit buffer, the part the keys play */
     int8_t multi, mmem, mk, part, medited;
     uint8_t mrec[170];
-    /* the sequencer's step page and step entry */
-    int8_t seqStep, stepKeys, stepEntered, lastPos;
     /* (0.9.17) the battery (evkp_ui_battery: -1 not known), and FLOW's last frame */
     int16_t battery, batteryRaw;
     uint32_t flowAt;
@@ -109,7 +105,6 @@ typedef struct {
     int8_t scopeQuiet;
     /* (0.9.18) GLO held: the page in large type; the large view's value on a turn (EVKP_ACCESS_BIGVIEW) */
     int8_t gloHeld, gloUsed, bigHold, bigK;
-    int8_t patPlay;                      /* (0.9.24) the pattern playing (1-16), 0 none */
     uint32_t gloDownAt, bigUntil;
 } evkp_ui;
 
@@ -123,7 +118,6 @@ void evkp_ui_select(evkp_ui* ui, int mem, int k);
 /* (0.9.23) the edit buffer replaced whole (the page's audition: a voice from a file, mode and all), played; the
    multi's edit buffer (mrec) changed, stored to internal multi k, another multi taken in (multi mode) */
 void evkp_ui_rec_replaced(evkp_ui* ui);
-void evkp_ui_pattern(evkp_ui* ui, int v);           /* (0.9.24) pattern v (1-16) played, 0 stopped (GLO, the page) */
 void evkp_ui_mrec_changed(evkp_ui* ui);
 void evkp_ui_store_multi_to(evkp_ui* ui, int k);
 void evkp_ui_select_multi(evkp_ui* ui, int mem, int k);

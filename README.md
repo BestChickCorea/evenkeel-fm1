@@ -144,25 +144,30 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
 
-## 0.9.24: a sequencer on the installer page; step patterns the FM-1 plays itself (19 Dec 2026)
+## 0.9.24: a sequencer on the installer page; the FM-1's own step sequencer gone (19 Dec 2026)
 - **Sequencer tab** (`web/installer/sequencer.js`, ported from desktop Evenkeel's `core/Sequence.cpp`, `SongPlayer.cpp`
   and the disk reader in `VoiceFileDisk.cpp`): the song on an SY77 or TG77 disk file (tracks 1-15, the pattern track
   with its repeats, the tempo, the time signatures) or a MIDI file, played to the FM-1 over Web MIDI, each event sent
   ahead at its time, each track on its channel (a multi's parts). Mute, solo, loop, tempo, a jump to any bar, the
   FM-1's load while it plays. The song jobs 1-16 and pattern jobs 1-3, undo, the pattern track as text
-  (`1 2 [ 3 4 ]x3 5`), saved as a MIDI file (type 1). Checked against the desktop's code on 21 SY77 disks: the same
-  timelines, MIDI files and job results, byte for byte (`test_sequencer.mjs` runs the rest without the disks).
+  (`1 2 [ 3 4 ]x3 5`). Checked against the desktop's code on 21 SY77 disks: the same timelines, MIDI files and job
+  results, byte for byte (`test_sequencer.mjs` runs the rest without the disks).
+- **Saved** as a MIDI file (type 1), or **written into an SY77 disk file** (.T0x): the disk the song came from, or one
+  picked, its voices and multis kept; the song area as the SY77 keeps it (header, a time signature a bar, the
+  pattern table and track, each track's block, F1, F8 to the next 1 KB). The 21 disks written back read the same in
+  the page and in desktop Evenkeel's own reader (the same timelines and MIDI files, byte for byte). Not yet loaded on
+  an SY77.
 - **Recording from the FM-1**: page command 0x7B op 13 has the FM-1 send the notes played on it (its keys, the TRS
   jack's MIDI in) out over USB until the page says stop or the link is new (`evkp_fm1.noteOut`); a count-in bar,
   replace or overdub, quantize.
-- **Step patterns on the FM-1 itself**: the sequencer revived, its steps started on the audio block's first sample
-  (the block never split, which is what cost 0.9.13 the sequencer: up to 2.9 ms late, no extra work). A track's bars
-  become one of its 16 patterns (up to four notes a step, held notes tied), kept in its flash; **GLO, Patterns** plays
-  one (Pattern, Tempo), and the page can start and stop it (0x7B op 14).
+- **The FM-1's own step sequencer removed** (engine/evkp_seq.c, its patterns, the panel's leftover step pages): the
+  arrangement lives on the page. 14.5 KB of RAM back (its 7.2 KB of patterns and the flash state's copy of them) and
+  3.7 KB of code. The kept state is version 2 (the settings alone); a version 1 state (with the patterns) still loads,
+  its settings kept. Backups from 0.9.24 have no patterns part; older backups restore (their patterns ignored).
 - Checked: `test_sequencer.mjs`, the simulated FM-1 (`TEST_EDITOR=24 test_install.mjs`), the page driven in a browser
   against it (a disk song played: every note sent at its time, every note let go; a mute, a job, undo, a take
-  recorded, a step pattern sent and played), the pattern's steps on the engine (127.7 ms for a 125 ms step at 120,
-  averaging true), the voices bit for bit as 0.9.23 (gold: 576 exact), HOLD ALL OK, the emulator.
+  recorded, saved as a MIDI file and as a disk file), the voices bit for bit as 0.9.23 (gold: 576 exact), HOLD ALL OK,
+  the emulator.
 
 ## 0.9.23: hear a file's voice before keeping it; effects, drum keys and multis in Edit (19 Dec 2026)
 - **Audition**: in the Library, a file's voice plays on the FM-1 when you pick it (its edit buffer, nothing stored);

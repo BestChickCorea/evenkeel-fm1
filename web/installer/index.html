@@ -237,7 +237,7 @@ button.rec.on { background: var(--red); color: var(--bg); box-shadow: none; }
       <li><b>Connect</b> finds the FM-1 and asks what it runs.</li>
       <li><b>Install</b>: the FM-1 checks the package, restarts into its update mode and writes it (about a minute). Don't unplug it.</li>
       <li><b>Sounds</b>: half of the sample waves don't fit the package; the page sends them next (about half a minute). Until they're there, those waves are silent.</li>
-      <li>Your voices, multis, settings and patterns stay on the FM-1 through updates. <b>Back up</b> saves them to a file (the emulator opens it too).</li>
+      <li>Your voices, multis and settings stay on the FM-1 through updates. <b>Back up</b> saves them to a file (the emulator opens it too).</li>
     </ol>
   </section>
   <section>
@@ -313,7 +313,7 @@ button.rec.on { background: var(--red); color: var(--bg); box-shadow: none; }
   <p class="help">An SY77-style song played on the FM-1 from this page: open the song on an SY77 or TG77 disk file (.T0x)
      or a MIDI file, and each track plays its channel, so a multi on the FM-1 plays it part by part (put the disk's voices
      and multi on the FM-1 in the Library first). Record from the FM-1's keys or its MIDI in, edit with the SY77's song
-     jobs, and save the song as a MIDI file.</p>
+     jobs, and save the song as a MIDI file or back into an SY77 disk file.</p>
   <div class="libbar">
     <button class="ghost" id="sqOpen">Open a song…</button>
     <input type="file" id="sqFile" accept=".t01,.t02,.t03,.t04,.t05,.t06,.t07,.t08,.t09,.T01,.T02,.T03,.T04,.T05,.T06,.T07,.T08,.T09,.mid,.midi,.MID,.smf,*" hidden>
@@ -322,6 +322,8 @@ button.rec.on { background: var(--red); color: var(--bg); box-shadow: none; }
     <span class="grow"></span>
     <button class="ghost" id="sqUndo" disabled>Undo</button>
     <button class="ghost" id="sqSave" disabled>Save as a MIDI file</button>
+    <button class="ghost" id="sqSaveDisk" disabled title="The song written into an SY77 disk file (.T0x): the disk it came from, or one you pick (its voices and multis kept)">Save as an SY77 disk file</button>
+    <input type="file" id="sqDiskBase" accept=".t01,.t02,.t03,.t04,.t05,.t06,.t07,.t08,.t09,.T01,.T02,.T03,.T04,.T05,.T06,.T07,.T08,.T09,*" hidden>
   </div>
   <div class="transport">
     <button class="ghost" id="sqHome" title="Back to the start" disabled>⏮</button>
@@ -361,16 +363,6 @@ button.rec.on { background: var(--red); color: var(--bg); box-shadow: none; }
       <div style="margin-top:8px"><button class="ghost" id="sqChainGo">Set the pattern track</button> <span class="st" id="sqChainNote"></span></div>
       <p class="edsub" style="margin-top:14px">Track 16 plays these patterns in turn: numbers 1-99, <b>[</b> where a repeat starts, <b>]x3</b>
          where it ends (three times in all). <b>Get pattern</b> (Song jobs) makes a pattern from a track's bars.</p>
-    </div>
-    <div class="card"><h4><span class="sq" style="background:var(--grn)"></span>Patterns on the FM-1 itself</h4>
-      <div class="knob"><label>From</label><span class="two"><select id="spTrack"></select> bar <input type="number" id="spBar" min="1" max="999" value="1"></span></div>
-      <div class="knob"><label>Steps</label><span class="two"><select id="spSteps"><option>16</option><option selected>32</option><option>64</option></select> of <select id="spRate"></select></span></div>
-      <div class="knob"><label>As pattern</label><select id="spSlot"></select></div>
-      <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="main" id="spSend" disabled>Send to the FM-1</button><button class="ghost" id="spPlay" disabled>Play it there</button><button class="ghost" id="spStop" disabled>Stop</button></div>
-      <div class="st" id="spNote" style="margin-top:6px;font-size:13.5px"></div>
-      <p class="edsub">A track's bars as one of the FM-1's 16 step patterns (up to four notes a step), kept on the FM-1:
-         it plays them with no computer, from <b>GLO</b>, Patterns (the pattern and the tempo). Notes start on the FM-1's audio
-         blocks (within 3 ms), so they cost no more than playing the keys.</p>
     </div>
   </div>
 </section>
@@ -694,11 +686,11 @@ $('rescue').onclick = () => {
 $('backup').onclick = async () => {
   busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons(); msg('Reading the FM-1…');
   try {
-    const parts = await backup(dev.link, f => msg(`Reading the FM-1… ${Math.round(f * 100)}%`));
+    const parts = await backup(dev.link, f => msg(`Reading the FM-1… ${Math.round(f * 100)}%`), !atLeast(evk.version, '0.9.24'));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([backupFile(parts)]));
     a.download = 'Evenkeel FM1 backup.fm1'; a.click();
-    msg('Backed up: the internal voices and multis, the settings and the patterns.');
+    msg('Backed up: the internal voices and multis, and the settings.');
   } catch (e) { msg(e.message, true); }
   busy = false; buttons();
 };
@@ -708,8 +700,8 @@ $('restoreFile').onchange = async () => {
   busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons();
   try {
     const parts = readBackupFile(new Uint8Array(await f.arrayBuffer()));
-    await restore(dev.link, parts, p => msg(`Restoring… ${Math.round(p * 100)}%`));
-    msg('Restored: the FM-1 has the backup\'s voices, multis, settings and patterns.');
+    await restore(dev.link, parts, p => msg(`Restoring… ${Math.round(p * 100)}%`), !atLeast(evk.version, '0.9.24'));
+    msg('Restored: the FM-1 has the backup\'s voices, multis and settings.');
   } catch (e) { msg(e.message, true); }
   $('restoreFile').value = '';
   busy = false; buttons();
@@ -1349,7 +1341,7 @@ $('edStore').onclick = async () => {
 
 /* (0.9.24) the sequencer: a song played from here to the FM-1 (Web MIDI, each event sent ahead at its time), recorded
    from the FM-1's own notes (page command 0x7B op 13), edited with the SY77's jobs, saved as a MIDI file */
-const sq = { song: null, name: '', tl: null, undo: [], playing: false, recording: false, tick: 0, startMs: 0, startTick: 0, cursor: 0,
+const sq = { disk: null, song: null, name: '', tl: null, undo: [], playing: false, recording: false, tick: 0, startMs: 0, startTick: 0, cursor: 0,
   timer: 0, raf: 0, mute: new Set(), solo: new Set(), armed: -1, sounding: new Map(), lastAt: 0, take: null, recFrom: 0, endAt: 0, countIn: 0 };
 const SQ_AHEAD = 150;                              /* ms of events sent ahead (Web MIDI sends each at its time) */
 const sqMs = () => 60000 / (Math.max(30, Math.min(250, +$('sqTempo').value || 120)) * SEQ.PPQ);   /* ms a clock */
@@ -1366,12 +1358,11 @@ function sqButtons() {
   $('sqRec').disabled = !on || !has || sq.armed < 0 || sq.playing || !atLeast(evk.version, '0.9.24');
   $('sqRec').title = evk && !atLeast(evk.version, '0.9.24') ? 'Recording needs Evenkeel FM1 0.9.24 or later on the FM-1 (Install)' : 'Records into the armed track (R) from where the song is';
   $('sqRec').classList.toggle('on', sq.recording);
-  $('sqSave').disabled = !has; $('sqUndo').disabled = !sq.undo.length || sq.recording;
+  $('sqSave').disabled = $('sqSaveDisk').disabled = !has; $('sqUndo').disabled = !sq.undo.length || sq.recording;
   const mOn = on && atLeast(evk.version, '0.9.23');
   $('sqMulti').disabled = $('sqMultiGo').disabled = !mOn || sq.playing;
   if (!$('sqMulti').options.length) for (let m = 0; m < 3; m++) for (let k = 0; k < 16; k++) $('sqMulti').append(new Option(`${MEMS[m]} multi ${k + 1}`, m * 16 + k));
   if (!dev) $('sqLoad').textContent = '';
-  spFill(); spButtons();
 }
 function sqShowLoad(l) {
   if (!sq.song) return;
@@ -1610,6 +1601,7 @@ async function sqOpenFile(f) {
     const song = midi ? SEQ.readMidiFile(b) : SEQ.readDiskSong(b);
     if (!song) throw new Error(`${f.name} has no song (an SY77 disk file keeps one in its song area; a "Synth All" file has none).`);
     sqSet(song, f.name.replace(/\.[^.]+$/, ''));
+    sq.disk = midi ? null : { bytes: b, name: f.name };
     const used = song.channel.filter((c, t) => t < 15 ? song.tracks[t].length : SEQ.expandChain(song).events.length);
     sqNote(`${f.name}: ${SEQ.lengthBars(song)} bars on channel${used.length === 1 ? '' : 's'} ${[...new Set(used.map(c => c + 1))].sort((a, b) => a - b).join(', ')}.` +
       (midi ? '' : ' Its voices and multi are on the same disk: put them on the FM-1 in the Library, then play the multi here.'));
@@ -1617,8 +1609,27 @@ async function sqOpenFile(f) {
 }
 $('sqTracks').addEventListener('dragover', e => e.preventDefault());
 $('sqTracks').addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) sqOpenFile(f); });
-$('sqNew').onclick = () => { const s = SEQ.newSong(); s.barsMin = 8; s.tempo = Math.max(30, Math.min(250, +$('sqTempo').value || 120)); sqSet(s, ''); sq.armed = 0; sqLayout(); sqButtons(); sqNote('A new song, 8 bars: track 1 is armed. Record, play the FM-1, Stop.'); };
+$('sqNew').onclick = () => { sq.disk = null; const s = SEQ.newSong(); s.barsMin = 8; s.tempo = Math.max(30, Math.min(250, +$('sqTempo').value || 120)); sqSet(s, ''); sq.armed = 0; sqLayout(); sqButtons(); sqNote('A new song, 8 bars: track 1 is armed. Record, play the FM-1, Stop.'); };
 $('sqSave').onclick = () => { if (sq.song) download(SEQ.toMidiFile(sq.song), `${sq.name || 'Evenkeel song'}.mid`); };
+/* the song into an SY77 disk file: the disk it came from, else one picked to write into (its voices and multis kept) */
+function sqSaveDisk(disk) {
+  try {
+    const w = SEQ.writeDiskSong(disk.bytes, sq.song, sq.name);
+    const ext = /\.T0\d$/i.test(disk.name) ? disk.name.slice(-4) : '.T01';
+    download(w.bytes, `${(sq.name || 'SONG').slice(0, 8).toUpperCase()}${ext}`);
+    sqNote(`Saved: ${w.notes} notes into a copy of ${disk.name} (its voices and multis as they were). Load it on the SY77 as an All file.`);
+  } catch (e) { sqNote(e.message); }
+}
+$('sqSaveDisk').onclick = () => {
+  if (!sq.song) return;
+  if (sq.disk) { sqSaveDisk(sq.disk); return; }
+  sqNote('Pick an SY77 disk file (.T0x) to write the song into: its voices and multis stay, its song is replaced (the file you pick is not changed).');
+  $('sqDiskBase').click();
+};
+$('sqDiskBase').onchange = async () => {
+  const f = $('sqDiskBase').files[0]; $('sqDiskBase').value = '';
+  if (f) sqSaveDisk({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name });
+};
 /* ---- the multi that plays it */
 $('sqMultiGo').onclick = async () => {
   const v = +$('sqMulti').value;
@@ -1672,36 +1683,6 @@ $('sqChainGo').onclick = () => {
   catch (e) { $('sqChainNote').textContent = e.message; }
 };
 
-/* ---- the FM-1's own step patterns (space 2), played there (0x7B op 14) */
-function spButtons() {
-  const on = canSeq() && !!sq.song && atLeast(evk.version, '0.9.24') && evk.flashOk;
-  for (const id of ['spSend', 'spPlay', 'spStop']) $(id).disabled = !on;
-}
-function spFill() {
-  if ($('spTrack').options.length) return;
-  for (let t = 1; t <= 15; t++) $('spTrack').append(new Option(`Track ${t}`, t));
-  for (const [r, name] of SEQ.STEP_RATES) $('spRate').append(new Option(name, r));
-  $('spRate').value = '3';
-  for (let k = 1; k <= 16; k++) $('spSlot').append(new Option(`Pattern ${k}`, k));
-}
-async function spAsk(f) {
-  busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons();
-  try { await f(); } catch (e) { $('spNote').textContent = e.message; }
-  busy = false; buttons();
-}
-$('spSend').onclick = () => spAsk(async () => {
-  const k = +$('spSlot').value - 1, r = SEQ.stepPattern(sq.song, +$('spTrack').value, Math.max(1, +$('spBar').value || 1), +$('spSteps').value, +$('spRate').value);
-  const img = new Uint8Array(SEQ.STEP_SONG);
-  img.set([0x45, 0x4B, 0x53, 0x31], 0); img.set(r.bytes, SEQ.stepPatternAt(k));
-  $('spNote').textContent = 'Sending…';
-  await writeRanges(dev.link, 2, img, [[0, 4], [SEQ.stepPatternAt(k), 452]]);
-  const set = new Uint8Array(64); set[16] = Math.max(40, Math.min(250, sq.song.tempo));   /* (GLO's tempo: the song's) */
-  await writeRanges(dev.link, 1, set, [[16, 1]]);
-  const notes = r.bytes.subarray(4).reduce((a, v, i) => a + (i % 7 < 4 && v !== 0xFF ? 1 : 0), 0);
-  $('spNote').textContent = `Pattern ${k + 1} on the FM-1: ${notes} notes, ${$('spSteps').value} steps, ${sq.song.tempo} bpm` + (r.lost ? ` (${r.lost} notes didn't fit: more than four on a step)` : '') + '. Play it there, or from GLO, Patterns.';
-});
-$('spPlay').onclick = () => spAsk(async () => { const r = await editPattern(dev.link, +$('spSlot').value); $('spNote').textContent = r ? `The FM-1 plays pattern ${$('spSlot').value}. Stop, or GLO, Patterns, stops it.` : 'The FM-1 didn\'t start it.'; });
-$('spStop').onclick = () => spAsk(async () => { await editPattern(dev.link, 0); $('spNote').textContent = 'Stopped.'; });
 window.addEventListener('resize', () => sqDraw());
 
 buttons();

@@ -536,38 +536,85 @@ export function parseChain(text) {
   return out;
 }
 
-// ---------------------------------------------------------------- the FM-1's own step patterns (engine/evkp_seq.h)
-// The song the FM-1 keeps (its memory space 2): "EKS1", then 16 patterns of 452 bytes: length (steps), rate
-// (0 1/4, 1 1/8, 2 1/8 triplets, 3 1/16, 4 1/16 triplets, 5 1/32), swing (50-75), 0, then 64 steps of 7 bytes: up to
-// four notes (0xFF none), velocity, gate (% of the step, 5-100), flags (1: ties the step before on).
-export const STEP_SONG = 4 + 16 * 452, STEP_RATES = [[0, '1/4', 96], [1, '1/8', 48], [2, '1/8 triplets', 32], [3, '1/16', 24], [4, '1/16 triplets', 16], [5, '1/32', 12]];
-export const stepPatternAt = k => 4 + 452 * k;
-// A track's notes from bar `fromBar` as a step pattern of `steps` steps of `rate`: each note on its nearest step (up to
-// four a step, the loudest velocity), a note longer than its step held over the steps after it (ties) when they have
-// no notes of their own. -> the 452 bytes, and how many notes didn't fit
-export function stepPattern(s, track, fromBar, steps, rate) {
-  const st = STEP_RATES.find(r => r[0] === rate)[2], at = barStart(s, fromBar), end = at + steps * st;
-  const notes = Array.from({ length: steps }, () => []);
-  let lost = 0;
-  for (const e of s.tracks[track - 1]) {
-    if (e.kind !== NOTE || e.tick < at - st / 2 || e.tick >= end - st / 2) continue;
-    const k = clamp(Math.round((e.tick - at) / st), 0, steps - 1);
-    if (notes[k].length >= 4 || notes[k].some(n => n.a === e.a)) { ++lost; continue; }
-    notes[k].push(e);
+// ---------------------------------------------------------------- the song written into an SY77 disk file (.T0x)
+// Into a copy of `disk` (an SY77 disk file with a song area: its voices, multis and the song header's other bytes kept):
+// the tempo, name, tracks' channels and which tracks hold data (0x1082A: a bit a track, bit 15 the pattern track), a
+// time signature a bar (0x1083C, 999 bytes), the pattern table (0x10C26: in use, time signature, bars, the block's
+// first and last byte in the pattern area, as (x << 9 | y << 8 | z) in three bytes; 0x10C23 the area's size), the
+// pattern track (0x10FA1, 0xFF ends it), then from 0x11400 each track's block (F0 n, its events, F2), the patterns'
+// blocks (F0 0F ... F2), F1, and F8 to the next 1 KB. Rests: 8n (under 32 clocks), An dd (under 2048), Bn dd (2048
+// more, as many as it takes); notes Cn kk vv (gate 4n, under 64 clocks) or Dn gg kk vv. The SY77 itself also splits
+// rests at bar lines as it records; a reader adds them up either way. -> { bytes, notes } or throws
+export function writeDiskSong(disk, s, name = s.name) {
+  const HDR = 0x10800, SONG0 = 0x11400, TABLE = 0x10C26, AREA = 0x10C23, METERS = 0x1083C, PTRACK = TABLE + 99 * 9;
+  if (disk.length < SONG0 || String.fromCharCode(...disk.subarray(HDR, HDR + 8)) !== 'COM-KSEQ')
+    throw new Error('That file has no song area: an SY77 or TG77 disk file (.T0x, not a Synth All .J0x) is needed to write into.');
+  const meterByte = (beats, unit) => {
+    const six = unit === 4 ? 4 : unit === 8 ? 2 : unit === 16 ? 1 : 0;
+    if (!six || beats < 1 || beats > 16) throw new Error(`The SY77 can't keep a time signature of ${beats}/${unit} (1-16 beats of 1/4, 1/8 or 1/16).`);
+    return (beats - 1) << 3 | six;
+  };
+  const enc = (list, end = 0) => {
+    const o = [];
+    let t = 0;
+    const rest = dl => {
+      while (dl > 0) {
+        if (dl < 32) { o.push(0x80 | dl); dl = 0; }
+        else if (dl < 2048) { o.push(0xA0 | (dl >> 7), dl & 127); dl = 0; }
+        else { const k = Math.min(dl - 2048, 2047); o.push(0xB0 | (k >> 7), k & 127); dl -= 2048 + k; }
+      }
+    };
+    for (const e of list) {
+      rest(e.tick - t); t = Math.max(t, e.tick);
+      if (e.kind === NOTE) {
+        const g = clamp(Math.round(e.gate / 4), 0, 2047);
+        if (g < 16) o.push(0xC0 | g, e.a & 127, clamp(e.b, 1, 127)); else o.push(0xD0 | (g >> 7), g & 127, e.a & 127, clamp(e.b, 1, 127));
+      } else if (e.kind === CONTROL) o.push(0xFB, e.a & 127, e.b & 127);
+      else if (e.kind === AFTERTOUCH) o.push(0xFD, e.a & 127);
+      else if (e.kind === BEND) o.push(0xFE, e.a & 127, e.b & 127);
+    }
+    rest(end - t);                                  /* (a track runs to the song's end, as the SY77 keeps them) */
+    return o;
+  };
+  const songEnd = lengthTicks(s);
+  const d = new Uint8Array(Math.max(disk.length, SONG0));
+  d.set(disk.subarray(0, Math.min(disk.length, SONG0)));
+  d[HDR + 0x1C] = clamp(s.tempo, 30, 250);
+  const nm = (name || '').toUpperCase().replace(/[^ -~]/g, ' ').padEnd(8).slice(0, 8);
+  for (let i = 0; i < 8; ++i) d[HDR + 0x22 + i] = nm.charCodeAt(i);
+  for (let k = 0; k < 16; ++k) d[HDR + 0x2C + k] = s.channel[k] & 15;
+  for (let b = 1; b <= 999; ++b) d[METERS + b - 1] = meterByte(...meterAt(s, b));
+  // the blocks: tracks 1-15, then the patterns in use
+  const body = [];
+  let flags = 0, notes = 0;
+  s.tracks.forEach((t, k) => {
+    if (!t.length) return;
+    flags |= 1 << k; notes += t.filter(e => e.kind === NOTE).length;
+    body.push(0xF0, k, ...enc(t, songEnd), 0xF2);
+  });
+  const area = [];
+  for (let i = 0; i < 99; ++i) {
+    const r = TABLE + 9 * i, p = s.patterns[i];
+    d.fill(0, r, r + 9); d[r + 1] = 0x1C; d[r + 2] = 1;
+    if (!p.bars) continue;
+    const ev = enc(p.events.filter(e => e.tick < p.bars * ticksPerBar(p.beats, p.unit))), st = area.length, en = st + ev.length + 2;
+    d[r] = 1; d[r + 1] = meterByte(p.beats, p.unit); d[r + 2] = clamp(p.bars, 1, 32);
+    d[r + 3] = st >> 9; d[r + 4] = (st >> 8) & 1; d[r + 5] = st & 255;
+    d[r + 6] = en >> 9; d[r + 7] = (en >> 8) & 1; d[r + 8] = en & 255;
+    area.push(0xF0, 0x0F, ...ev, 0xF2);
+    notes += p.events.filter(e => e.kind === NOTE).length;
   }
-  const b = new Uint8Array(452);
-  b[0] = steps; b[1] = rate; b[2] = 50;
-  for (let k = 0; k < 64; ++k) { const o = 4 + 7 * k; b.fill(0xFF, o, o + 4); b[o + 4] = 100; b[o + 5] = 50; }
-  for (let k = 0; k < steps; ++k) {
-    const o = 4 + 7 * k, ns = notes[k];
-    if (!ns.length) continue;
-    ns.forEach((e, i) => { b[o + i] = e.a; });
-    b[o + 4] = Math.max(...ns.map(e => e.b));
-    let len = Math.max(...ns.map(e => e.gate)), j = k;
-    while (len > st && j + 1 < steps && !notes[j + 1].length) { ++j; len -= st; b[4 + 7 * j + 6] = 1; }   /* held on: ties */
-    const last = 4 + 7 * j;
-    b[last + 5] = clamp(Math.round(len / st * 100), 5, 100);
-    if (j !== k) b[o + 5] = 100;
-  }
-  return { bytes: b, lost };
+  d[AREA] = area.length >> 9; d[AREA + 1] = (area.length >> 8) & 1; d[AREA + 2] = area.length & 255;
+  // the pattern track
+  const chain = s.chain.map(c => c.kind === PLAY ? c.value : c.kind === REPEAT_BEGIN ? 0x80 : 0x80 + clamp(c.value, 2, 99) - 1);
+  if (chain.length > 255) throw new Error('The pattern track is too long for the SY77 (255 steps).');
+  d.fill(0xFF, PTRACK, PTRACK + 256);
+  chain.forEach((b, i) => { d[PTRACK + i] = b; });
+  if (chain.length) flags |= 0x8000;
+  d[HDR + 0x2A] = flags & 255; d[HDR + 0x2B] = flags >> 8;
+  const song = body.concat(area, [0xF1]);
+  const total = Math.ceil((SONG0 + song.length) / 0x400) * 0x400;
+  const out = new Uint8Array(total);
+  out.set(d.subarray(0, SONG0)); out.set(song, SONG0); out.fill(0xF8, SONG0 + song.length);
+  return { bytes: out, notes };
 }

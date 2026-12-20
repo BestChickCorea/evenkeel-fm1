@@ -11,7 +11,7 @@
  * Flash (1 MiB): [0x4000, 0x93000) the package (this app, the factory voices, the wave ROM's first part);
  * [0x93000, ...) the rest of the wave ROM, sent by the Evenkeel page after an install (until it comes, the waves
  * in it are silent); 0xE0000 the update's staging (the BSP's); [0xE5000, 0xFC800) the internal memory;
- * [0xFD000, 0xFF000) the settings and the patterns. Two boots in a row that fail drop into UBOOT, where any
+ * [0xFD000, 0xFF000) the settings (and until 0.9.24 the step sequencer's patterns). Two boots in a row that fail drop into UBOOT, where any
  * installer can put a firmware back. */
 #include <stdint.h>
 #define FELUCCA_CDC 0
@@ -120,7 +120,7 @@ static void fx_job(uint32_t k)
 }
 /* Two cores share the voices too (0.8.8): the second core does the effects for the last half, then the notes
  * evkp_split_assign gives it (share: worth so much, an FM element 2, a sample element 1); this core the rest. The
- * render hook (synth.render) runs once for each stretch between the arpeggiator's and the sequencer's notes; the first
+ * render hook (synth.render) runs once a half (the arpeggiator's latch never splits it); the first
  * stretch of a half carries the effects job. share follows the two cores' times, half by half: the second core is
  * given more while it finishes first. Its output is checked as the effects' is (finite, in range); a failure retires
  * it, its notes go silent for that stretch and come back on this core. */
@@ -404,7 +404,10 @@ static int flash_write_area(uint32_t at, const uint8_t* src, uint32_t n)   /* er
     }
     return 0;
 }
-typedef struct { char magic[4]; uint32_t version, internalCrc, len; evkp_ui_settings set; evkp_song song; uint32_t crc; } state_t;
+/* the kept state: version 2 (0.9.24) the settings alone; version 1 had the step sequencer's patterns (7236 bytes) after
+   them, which a version 2 build reads past (its settings are where they were) */
+typedef struct { char magic[4]; uint32_t version, internalCrc, len; evkp_ui_settings set; uint32_t crc; } state_t;
+enum { STATE_V1_LEN = sizeof(state_t) + 7236u };
 static state_t state;
 static void save_internal(void)
 {
@@ -417,10 +420,9 @@ static void save_state(void)
 {
     if (!flash_ok) return;
     state.magic[0] = 'E'; state.magic[1] = 'K'; state.magic[2] = 'S'; state.magic[3] = 'T';
-    state.version = 1; state.len = sizeof state;
+    state.version = 2; state.len = sizeof state;
     state.internalCrc = crc32(internal, EVKP_VF_WIDE, 0);
     state.set = fm1.ui.set;
-    state.song = fm1.song;
     state.crc = crc32((const uint8_t*)&state, sizeof state - 4u, 0);
     audio_quiet(1);
     flash_write_area(STATE_AT, (const uint8_t*)&state, sizeof state);
@@ -433,11 +435,11 @@ static int load_state(void)
     const state_t* s = (const state_t*)FM1_XIP(STATE_AT);
     const uint8_t* in = (const uint8_t*)FM1_XIP(INTERNAL_AT);
     const int ok = flash_ok && s->magic[0] == 'E' && s->magic[1] == 'K' && s->magic[2] == 'S' && s->magic[3] == 'T' &&
-                   s->len == sizeof state && s->crc == crc32((const uint8_t*)s, sizeof state - 4u, 0) &&
+                   (s->len == sizeof state || s->len == STATE_V1_LEN) &&
+                   *(const uint32_t*)((const uint8_t*)s + s->len - 4u) == crc32((const uint8_t*)s, s->len - 4u, 0) &&
                    s->internalCrc == crc32(in, EVKP_VF_WIDE, 0);
     if (ok) {
         memcpy(internal, in, EVKP_VF_WIDE);
-        memcpy(&fm1.song, &s->song, sizeof fm1.song);
         evkp_fm1_settings(&fm1, &s->set);
         if (fm1.ui.set.levelled < 2) {
             const uint8_t* const pre[2] = {SOUND(evk_sound.p1), SOUND(evk_sound.p2)};
@@ -455,7 +457,6 @@ static int load_state(void)
     memcpy(internal, SOUND(evk_sound.p1), EVKP_VF_IMAGE);
     evkp_fm1_widen_internal(internal);
     evkp_fm1_empty_slots(internal, 48, 16);
-    evkp_seq_song_init(&fm1.song);
     return 0;
 }
 static int tail_check(void)
@@ -517,7 +518,6 @@ static uint8_t* page_space(int s, uint32_t* len)
     switch (s) {
         case 0: *len = EVKP_VF_WIDE; return internal;
         case 1: *len = sizeof fm1.ui.set; return (uint8_t*)&fm1.ui.set;
-        case 2: *len = sizeof fm1.song; return (uint8_t*)&fm1.song;
         default: *len = 0; return 0;
     }
 }
@@ -824,8 +824,6 @@ static void page_edit(const uint8_t* b, uint32_t n)
     else if (b[0] == 12 && n >= 3u && b[1] < 3u && b[2] < 16u) { evkp_ui_select_multi(ui, b[1], b[2]); page_reply(0x7B, 0, 0); }
     /* (0.9.24) the notes played on the FM-1 (its keys, the TRS jack) sent to the page, for its sequencer to record:
        [13 on] -> 0x7B status; off again when the USB link is new */
-    /* (0.9.24) [14 v]: step pattern v (1-16) played by the FM-1 itself (the song in space 2), 0 stopped */
-    else if (b[0] == 14 && n >= 2u && b[1] <= EVKP_SEQ_PATTERNS) { evkp_ui_pattern(ui, b[1]); page_reply(0x7B, 0, b[1]); }
     else if (b[0] == 13 && n >= 2u) { keys_out = b[1] ? 1u : 0u; keys_out_link = midi_out_link(); page_reply(0x7B, 0, keys_out); }
     else page_reply(0x7B, 1, 0);
 }
@@ -1143,13 +1141,13 @@ static void app_main(void)
         screen_frame();
         leds(now);
 
-        /* keep what changed: a stored voice or multi at once; the settings and patterns when things are quiet */
+        /* keep what changed: a stored voice or multi at once; the settings when things are quiet */
         const int s = fm1.ui.storedFlags;
         if (s) {
             fm1.ui.storedFlags = 0;
             fm1.ui.set.lastMem = (uint8_t)fm1.ui.mem; fm1.ui.set.lastK = (uint8_t)fm1.ui.k;
             if (s & 1) { save_internal(); dirty = 1; }
-            if (s & (16 | 32)) dirty = 1;
+            if (s & 16) dirty = 1;
             last_change = now;
         }
         /* (0.9.14) only in silence: writing the flash stops the audio for a moment (it plays from the flash), which a

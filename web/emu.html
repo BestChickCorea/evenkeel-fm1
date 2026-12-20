@@ -255,11 +255,10 @@ function handle(x, m, reply, now) {
       const s = x.ui_stored();
       if (s & 1) r.internal = M().slice(x.image_buffer(0), x.image_buffer(0) + x.image_bytes(0));
       if (s & 16) r.util = M().slice(x.util_buffer(), x.util_buffer() + 64);
-      if (s & 32) r.song = M().slice(x.song_buffer(), x.song_buffer() + x.song_bytes());
       reply(r);
       break;
     }
-    case 'dump': reply({ dump: { internal: M().slice(x.image_buffer(0), x.image_buffer(0) + x.image_bytes(0)), util: M().slice(x.util_buffer(), x.util_buffer() + 64), song: M().slice(x.song_buffer(), x.song_buffer() + x.song_bytes()) } }); break;
+    case 'dump': reply({ dump: { internal: M().slice(x.image_buffer(0), x.image_buffer(0) + x.image_bytes(0)), util: M().slice(x.util_buffer(), x.util_buffer() + 64) } }); break;
     default: break;
   }
 }
@@ -273,7 +272,6 @@ function boot(x, m, sr) {
      bank D empty to store into */
   if (m.internal && m.internal.length === x.image_bytes(0)) M().set(m.internal, x.image_buffer(0));
   else { M().set(m.p1.subarray(0, x.image_bytes(1)), x.image_buffer(0)); x.widen(0); x.empty_slots(0, 48, 16); }
-  if (m.song && m.song.length === x.song_bytes()) { M().set(m.song, x.song_buffer()); x.song_loaded(); }
   if (m.util && m.util.length === 64 && (m.util[0] === 0xE8 || m.util[0] === 0xE9)) { M().set(m.util, x.util_buffer()); x.util_apply(); }
   if (m.internal && m.internal.length === x.image_bytes(0)) x.relevel();   /* (0.9.2: once; a fresh Internal is already) */
   x.ui_start(m.start);
@@ -307,9 +305,10 @@ const queue = [];
 function ui(f, a, b) { const m = { type: 'ui', f, a, b }; if (send) send(m); else queue.push(m); }
 function msg(t, bad) { $('msg').textContent = t || ''; $('msg').classList.toggle('bad', !!bad); }
 function bootMessage() {
-  const internal = store.get('fm1emu.internal'), util = store.get('fm1emu.settings'), song = store.get('fm1emu.patterns'), st = store.get('fm1emu.voice');
+  const internal = store.get('fm1emu.internal'), util = store.get('fm1emu.settings'), st = store.get('fm1emu.voice');
   const s = st && +st >= 0 && +st < 192 ? +st : 64;      /* (memory * 64 + slot; Preset 1 A01 first) */
-  return { type: 'boot', bytes: b64(WASM_B64), rom: b64(ROM_B64), p1: b64(P1_B64), p2: b64(P2_B64), internal: internal ? b64(internal) : null, util: util ? b64(util) : null, song: song ? b64(song) : null, start: s };
+  store.del('fm1emu.patterns');                          /* (0.9.24: the step patterns gone) */
+  return { type: 'boot', bytes: b64(WASM_B64), rom: b64(ROM_B64), p1: b64(P1_B64), p2: b64(P2_B64), internal: internal ? b64(internal) : null, util: util ? b64(util) : null, start: s };
 }
 function onEngine(d) {
   if (d.error) { msg('The firmware did not start: ' + d.error, true); return; }
@@ -322,7 +321,6 @@ function onEngine(d) {
     if (d.state !== lastState) { lastState = d.state; store.set('fm1emu.voice', String(d.state)); }
     if (d.internal) store.set('fm1emu.internal', toB64(d.internal));
     if (d.util) store.set('fm1emu.settings', toB64(d.util));
-    if (d.song) store.set('fm1emu.patterns', toB64(d.song));
   }
 }
 function blit(fb) {
@@ -413,16 +411,17 @@ $('midiBtn').addEventListener('click', async () => {
     hook(); acc.onstatechange = hook;
   } catch (e) { msg('MIDI was not allowed: ' + e.message, true); }
 });
-/* back up and restore: the internal memory, the utility settings and the song (as the device would over USB) */
+/* back up and restore: the internal memory and the utility settings (as the device would over USB; the backup's third
+   part, the step patterns until 0.9.24, empty) */
 let dumpDone = () => {};
 $('saveBtn').addEventListener('click', () => {
   if (!send) { msg('Turn the FM-1 on first.'); return; }
   dumpDone = d => {
-    const head = new TextEncoder().encode('EKFM1BAK'), parts = [d.internal, d.util, d.song];
+    const head = new TextEncoder().encode('EKFM1BAK'), parts = [d.internal, d.util, new Uint8Array(0)];
     const out = new Uint8Array(8 + 12 + parts.reduce((a, p) => a + p.length, 0)); out.set(head, 0);
     const dv = new DataView(out.buffer); let o = 20; parts.forEach((p, i) => { dv.setUint32(8 + 4 * i, p.length, true); out.set(p, o); o += p.length; });
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out])); a.download = 'Evenkeel FM1 backup.fm1'; a.click();
-    msg('Backed up: the internal voices and multis, the settings and the patterns.');
+    msg('Backed up: the internal voices and multis, and the settings.');
   };
   send({ type: 'dump' });
 });
@@ -432,12 +431,12 @@ $('loadFile').addEventListener('change', async () => {
   const b = new Uint8Array(await f.arrayBuffer());
   if (new TextDecoder().decode(b.subarray(0, 8)) !== 'EKFM1BAK') { msg('That is not an Evenkeel FM1 backup.', true); return; }
   const dv = new DataView(b.buffer); let o = 20; const parts = [0, 1, 2].map(i => { const n = dv.getUint32(8 + 4 * i, true), p = b.subarray(o, o + n); o += n; return p; });
-  store.set('fm1emu.internal', toB64(parts[0])); store.set('fm1emu.settings', toB64(parts[1])); if (parts[2].length) store.set('fm1emu.patterns', toB64(parts[2]));
+  store.set('fm1emu.internal', toB64(parts[0])); store.set('fm1emu.settings', toB64(parts[1]));
   msg('Restored. Reloading…'); setTimeout(() => location.reload(), 400);
 });
 $('resetBtn').addEventListener('click', () => {
   if ($('resetBtn').dataset.sure !== '1') { $('resetBtn').dataset.sure = '1'; $('resetBtn').textContent = 'Click again to reset'; setTimeout(() => { $('resetBtn').dataset.sure = ''; $('resetBtn').textContent = 'Factory reset'; }, 3000); return; }
-  ['internal', 'settings', 'patterns', 'voice'].forEach(k => store.del('fm1emu.' + k)); msg('Back to the factory voices. Reloading…'); setTimeout(() => location.reload(), 400);
+  store.del('fm1emu.patterns'); ['internal', 'settings', 'voice'].forEach(k => store.del('fm1emu.' + k)); msg('Back to the factory voices. Reloading…'); setTimeout(() => location.reload(), 400);
 });
 $('build').textContent = BUILD;
 /* a dark screen until power */

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-Evenkeel-FM1-JieLi-SDK-exception */
-/* Evenkeel FM1 - the instrument as one piece: the engine, the effects, the arpeggiator, the step sequencer and the
+/* Evenkeel FM1 - the instrument as one piece: the engine, the effects, the arpeggiator (its latch: HOLD) and the
  * panel, wired together. The device (firmware/main.c) and the emulator page (web/fm1_app.c) both run this, so what
  * the emulator does is what the FM-1 does. The platform gives it the memories, the ROM and a lock (the device masks
  * its audio interrupt while the panel changes what the audio plays), and calls it: the panel's controls and frames
@@ -9,7 +9,6 @@
 #include "evkp.h"
 #include "evkp_fx.h"
 #include "evkp_arp.h"
-#include "evkp_seq.h"
 #include "evkp_vf.h"
 #include "evkp_ui.h"
 
@@ -19,8 +18,6 @@ typedef struct {
     evkp_synth synth;
     evkp_fx fx;
     evkp_arp arp;
-    evkp_seq seq;
-    evkp_song song;
     evkp_voice voice, scratch;
     evkp_multi multi;
     evkp_voice partVoices[16];

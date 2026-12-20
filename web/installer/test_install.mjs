@@ -61,13 +61,14 @@ await L.sendTail(link, tail, f => { last = f; });
 i = await L.info(link);
 ok(i.tailOk && last === 1, `sounds sent, there: ${i.tailOk}`);
 const t0 = Date.now();
-const b = await L.backup(link);
+const pat = (([x, y, z]) => x === 0 && (y < 9 || (y === 9 && z < 24)))(i.version.split('.').map(Number));   /* (the step patterns, before 0.9.24) */
+const b = await L.backup(link, () => {}, pat);
 ok(b.internal.length === 96256 && b.internal[7] === 49 && b.internal[1000] === ((1000 * 7) & 255), `backup (${Date.now() - t0} ms)`);
 const file = L.backupFile(b), again = L.readBackupFile(file);
 ok(again.internal.every((v, k) => v === b.internal[k]), 'backup file round trip');
 b.internal[5] = 0x55;
-await L.restore(link, b);
-const b2 = await L.backup(link);
+await L.restore(link, b, () => {}, pat);
+const b2 = await L.backup(link, () => {}, pat);
 ok(b2.internal[5] === 0x55, 'restore');
 /* (0.9.22) the librarian and the editor */
 if (process.env.TEST_EDITOR) {
@@ -90,7 +91,7 @@ if (process.env.TEST_EDITOR) {
   const img3 = await L.readSpace(link, 0, () => {}, 48);
   ok(img3[0x2000 + 1376 * 20 + 63] === 77 && img3[0x2000 + 1376 * 20 + 159] === 9, 'editor: stored to Internal B05');
   if (process.env.TEST_EDITOR === '24') {
-    ok(await L.editPattern(link, 3) && await L.editPattern(link, 0), 'the FM-1\'s own step pattern played, stopped (0x7B op 14)');
+    ok(await L.keysOut(link, 1) && await L.keysOut(link, 0), 'the FM-1\'s notes to the page, on and off (0x7B op 13)');
   }
   if (process.env.TEST_EDITOR >= '23') {
     const v = new Uint8Array(1376).fill(5); v[0] = 10; v[1375] = 99;

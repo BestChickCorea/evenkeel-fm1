@@ -2,7 +2,7 @@
 /* Evenkeel FM1 - the firmware as the emulator page runs it (web/build_emu.sh): engine/evkp_fm1.c, the same
  * instrument the device runs (firmware/main.c), with the page as its hardware: it passes the buttons, encoders,
  * keys and MIDI in, shows the screen and lights, plays the sound, and keeps what the device keeps in flash (the
- * internal memory, the settings, the patterns). */
+ * internal memory, the settings). */
 #include "../engine/evkp_fm1.h"
 
 #define EXPORT(name) __attribute__((export_name(#name)))
@@ -35,10 +35,6 @@ EXPORT(relevel) int relevel(void)
     fm1.ui.set.levelled = 2; evkp_fm1_settings(&fm1, &fm1.ui.set);
     return n;
 }
-/* the sequencer's patterns (kept by the page as the device keeps them in flash) */
-EXPORT(song_buffer) uint8_t* song_buffer(void) { return (uint8_t*)&fm1.song; }
-EXPORT(song_bytes) int song_bytes(void) { return (int)sizeof fm1.song; }
-EXPORT(song_loaded) void song_loaded(void) { if (!evkp_seq_song_valid(&fm1.song)) evkp_seq_song_init(&fm1.song); }
 EXPORT(left) float* left(void) { return fm1.outL; }
 EXPORT(right) float* right(void) { return fm1.outR; }
 EXPORT(init) void init(float sr, int bytes)

@@ -262,11 +262,13 @@ export async function sendSwap(link, img, progress = () => {}) {
   return true;
 }
 const SPACES = [{ name: 'internal', len: 96256 }, { name: 'settings', len: 64 }, { name: 'patterns', len: 7236 }];
-/* a backup: the internal memory (voices, multis), the settings, the patterns; progress(0..1) */
-export async function backup(link, progress = () => {}) {
-  const total = SPACES.reduce((a, s) => a + s.len, 0), out = {};
+/* a backup: the internal memory (voices, multis), the settings, and from a firmware before 0.9.24 its step patterns
+ * (patterns false: none, an empty part in the file); progress(0..1) */
+export async function backup(link, progress = () => {}, patterns = true) {
+  const spaces = SPACES.map(s => !patterns && s.name === 'patterns' ? { ...s, len: 0 } : s);
+  const total = spaces.reduce((a, s) => a + s.len, 0), out = {};
   let done = 0;
-  for (const [k, s] of SPACES.entries()) {
+  for (const [k, s] of spaces.entries()) {
     const b = new Uint8Array(s.len);
     for (let off = 0; off < s.len; off += 32) {
       const n = Math.min(32, s.len - off);
@@ -279,11 +281,13 @@ export async function backup(link, progress = () => {}) {
   }
   return out;
 }
-export async function restore(link, parts, progress = () => {}) {
-  const total = SPACES.reduce((a, s) => a + s.len, 0);
+/* (the patterns only where both the backup and the FM-1 have them) */
+export async function restore(link, parts, progress = () => {}, patterns = true) {
+  const spaces = SPACES.filter(s => s.name !== 'patterns' || (patterns && parts.patterns && parts.patterns.length));
+  const total = spaces.reduce((a, s) => a + s.len, 0);
   let done = 0;
-  for (const [k, s] of SPACES.entries()) {
-    const b = parts[s.name];
+  for (const s of spaces) {
+    const k = SPACES.indexOf(s), b = parts[s.name];
     if (!b || b.length !== s.len) throw new Error(`The backup's ${s.name} is not the right size.`);
     for (let off = 0; off < s.len; off += 512) {
       const chunk = b.subarray(off, Math.min(off + 512, s.len));
@@ -362,8 +366,8 @@ export async function multiWrite(link, off, bytes) {
 }
 export async function multiStore(link, k) { const r = await ask(link, 0x7B, [11, k]); if (r[0]) throw new Error('The FM-1 couldn\'t store it.'); }
 export async function multiSelect(link, mem, k) { const r = await ask(link, 0x7B, [12, mem, k]); if (r[0]) throw new Error('The FM-1 couldn\'t take that multi.'); }
-/* (0.9.24) the FM-1's own step pattern v (1-16) played there, 0 stopped */
-export async function editPattern(link, v) { const r = await ask(link, 0x7B, [14, v]); return r[0] === 0; }
+/* (0.9.24) the notes played on the FM-1 sent to the page (on 1), or not (0) */
+export async function keysOut(link, on) { const r = await ask(link, 0x7B, [13, on ? 1 : 0]); return r[0] === 0; }
 export async function editSelect(link, mem, k) { const r = await ask(link, 0x7B, [4, mem, k]); if (r[0]) throw new Error('The FM-1 couldn\'t take that voice.'); }
 /* a backup file: "EKFM1BAK", then the three parts' lengths, then the parts (the emulator page's format too) */
 export function backupFile(parts) {

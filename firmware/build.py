@@ -27,9 +27,9 @@ APP_BASE, APP_SLOT = 0x02000120, 0x8DFBC
 IMAGE = 0xFE00
 TAIL_AT, TAIL_END = 0x93000, 0xE0000
 LOADER_LOAD, LOADER_NAME = 0x01C0A800, b"usb_hid_ota.bin"
-ENGINE = ["evkp.c", "evkp_fx.c", "evkp_arp.c", "evkp_seq.c", "evkp_vf.c", "evkp_models.c", "evkp_ui.c", "evkp_fm1.c"]
+ENGINE = ["evkp.c", "evkp_fx.c", "evkp_arp.c", "evkp_vf.c", "evkp_models.c", "evkp_ui.c", "evkp_fm1.c"]
 PROF = "-DEVKP_PROF=0x10804u"      # where the time goes (evkp.h): TIMER4's count, 24 MHz
-FAST = {"evkp.c", "evkp_fx.c", "evkp_models.c", "evkp_seq.c", "evkp_arp.c", "evkp_fm1.c"}     # the audio: speed before size
+FAST = {"evkp.c", "evkp_fx.c", "evkp_models.c", "evkp_arp.c", "evkp_fm1.c"}     # the audio: speed before size
 CFLAGS = ["-target", "pi32v2", "-mcpu=r3", "-ffunction-sections", "-fno-builtin", "-std=c11", "-Wall", "-Wno-unused-function"]
 INC = [f"-I{BSP / 'chip'}", f"-I{BSP / 'boards' / 'fm1'}", f"-I{ROOT / 'engine'}"]
 
