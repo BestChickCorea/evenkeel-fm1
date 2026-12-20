@@ -64,7 +64,7 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 18px;
 <body>
 <div class="wrap">
 
-<span class="chip">EVENKEEL FM1 0.9.25</span>
+<span class="chip">EVENKEEL FM1 0.9.26</span>
 <h1>Quick start and guide</h1>
 <p class="lede">Evenkeel FM1 turns the M-VAVE FM-1 into a six-operator FM and sample synth: voices of up to four elements,
 sixteen-part multis, effects, model synths, filter and mix pages and a hold, all on the FM-1's own keys, knobs and
@@ -79,6 +79,7 @@ You can always go back to stock: see <a href="#troubleshooting">If something goe
   <a href="#midi">MIDI</a><a href="#emulator">Emulator keys</a><a href="#backup">Back up and update</a>
   <a href="#library">Library and Edit</a>
   <a href="#sequencer">Sequencer</a>
+  <a href="#assistant">Assistant</a>
   <a href="#troubleshooting">If something goes wrong</a>
 </nav>
 
@@ -445,6 +446,23 @@ browser goes onto the FM-1, and the other way round.</p>
     undo. The pattern track as text: <kbd>1 2 [ 3 4 ]x3 5</kbd>.</li>
   <li><b>Save as a MIDI file</b>, or <b>Save as an SY77 disk file</b>: the song written into the disk file it came from
     (or one you pick), that disk's voices and multis kept, to load on an SY77 or TG77.</li>
+</ul>
+
+<h2 id="assistant"><span class="k" style="background:var(--pur)"></span>An assistant at the knobs (Claude)</h2>
+<p>Ask for a sound in words ("warmer, with a slow swell", "the G-funk whistle") and an AI assistant turns the FM-1's
+knobs for you. In the Claude desktop app, download <b>Evenkeel FM1.mcpb</b> from the
+<a href="https://github.com/BestChickCorea/evenkeel-fm1/releases">Releases</a>, double-click it and choose Install, plug
+in the FM-1 and start a chat. Other assistants that speak MCP can run it too (see
+<a href="https://github.com/BestChickCorea/evenkeel-fm1/tree/main/tools/fm1-mcp">tools/fm1-mcp</a>).</p>
+<ul>
+  <li>It reads what the FM-1 plays, finds any setting by name (the voice's mode too), changes it so you hear it at once,
+    plays notes for you to judge, and undoes or redoes. Nothing is stored until you ask.</li>
+  <li>Multis: it lists and plays them (multi mode), describes their parts, changes them and stores one when you ask;
+    it goes back to voice mode by playing a voice.</li>
+  <li>From 0.9.26, the FM-1's own settings too: PLAY (on, its kind, tempo, rate, scale and key), master volume, the
+    velocity curve and MIDI, the global effects.</li>
+  <li>On Windows, close the installer page while the assistant works with the FM-1 (one program at a time on its MIDI
+    port). On a Mac they can share it.</li>
 </ul>
 
 <!-- ============================================================ troubleshooting -->
