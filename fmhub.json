@@ -1,5 +1,5 @@
 {
-  "what": "A six-operator FM and sample synth for the FM-1: FM and sample voices, multis and effects, model synths (analog, morph, drums and more), filter and mix pages and a hold, TRS and USB-keyboard MIDI in, a large-type view, your own WAV files as its wave ROM, all edited on the FM-1's own keys and screen, and a librarian and live editor in the browser that read SY77, DX7 and TX81Z voices.",
+  "what": "A six-operator FM and sample synth for the FM-1: FM and sample voices, multis and effects, model synths (analog, morph, drums and more), filter and mix pages and a hold, TRS and USB-keyboard MIDI in, a large-type view, your own WAV files as its wave ROM, all edited on the FM-1's own keys and screen, and a librarian and live editor in the browser (voices, effects, drum keys, multis) that read SY77, DX7 and TX81Z voices and play them before you keep them.",
   "author": "Evenkeel",
   "kinds": [
     "synth"
