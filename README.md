@@ -63,6 +63,15 @@ Status: 0.7.1 (rebuild after the 3 Dec workspace loss, from 0.6.2 and what the l
 layout; multi mode; Versilian's CC0 recordings at 512 KB). Next: step 7, the editor on the device and the browser
 librarian.
 
+## Claude (or another assistant) at the FM-1's knobs
+
+`tools/fm1-mcp/` is an MCP server: an assistant reads the voice or multi the FM-1 plays, finds any setting by name,
+the voice's mode included, changes it (heard at once), plays notes for you to judge, undoes, and stores a voice when
+you ask. Its settings are the FM-1's own panel code built to WebAssembly (`dict.wasm`), so the names, ranges and units
+are the firmware's. For the Claude desktop app it packs as a desktop extension, **Evenkeel FM1.mcpb** (double-click
+it); any other MCP app runs `node tools/fm1-mcp/server.mjs`. It needs Evenkeel FM1 0.9.23 or later; see its
+[README](tools/fm1-mcp/README.md).
+
 ## Support
 
 Evenkeel FM1 is free and stays free: a spare-time project, made and tested by one person. If it gave your FM-1 a
@@ -143,6 +152,15 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 ```
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
+
+## The MCP server (20 Dec 2026)
+- `tools/fm1-mcp`: ten tools (status, describe the voice, list and set settings, undo, play notes, list and select
+  voices, store, a sound-design reference). The settings come from `dict.wasm`, built from `engine/evkp_ui.c` with the
+  wave ROM's info table and the factory memories: a change is made as a knob makes it, and the bytes that changed are
+  written to the edit buffer (0x7B op 2; a new voice mode, made the FM-1's way, as a whole voice with ops 5 and 6).
+- `make_mcpb.mjs` makes the Claude desktop extension's folder (then `npm install` and a zip: `Evenkeel FM1.mcpb`).
+- Checked: `test_mcp.mjs` against the simulated FM-1 (every tool; a mode change, then element 4 and the name, undone
+  whole), and on an FM-1 from the Claude desktop app.
 
 ## 0.9.25: PLAY: hold, an arpeggiator, a Turing machine, a Markov chain, chords (19 Dec 2026)
 - **PLAY** (HOLD in 0.9.13-0.9.24): a tap turns what the keys play on or off; held, its page (the kind, tempo, rate,
