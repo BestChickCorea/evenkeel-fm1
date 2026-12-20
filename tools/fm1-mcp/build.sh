@@ -19,6 +19,14 @@ with open(sys.argv[2], 'w') as f:
     f.write(','.join(str(b) for b in t))
     f.write('};\n')
 PY
+python3 - "$2" "$3" "$here/dict_presets.h" <<'PY'
+import sys
+out = ['/* the factory Preset 1 and 2 memories, for the dictionary (a new voice mode\'s elements): made by build.sh */']
+for name, f in (('kDictP1', sys.argv[1]), ('kDictP2', sys.argv[2])):
+    d = open(f, 'rb').read()
+    out.append('static const uint8_t %s[%d] = {%s};' % (name, len(d), ','.join(str(b) for b in d)))
+open(sys.argv[3], 'w').write('\n'.join(out) + '\n')
+PY
 clang --target=wasm32 -nostdlib -ffreestanding -mbulk-memory -std=c11 -O2 -I"$here/../../engine" \
   -Wl,--no-entry -Wl,--strip-all -Wl,-z,stack-size=65536 -Wl,--initial-memory=1048576 \
   -o "$here/dict.wasm" "$here/dict.c" "$here/../../engine/evkp_vf.c" "$here/../../engine/evkp.c" "$here/../../engine/evkp_models.c" "$here/../../engine/evkp_fx.c" "$here/../../engine/evkp_arp.c"

@@ -5,6 +5,8 @@
 //   { element: 1-4, operator: 1-6 }              an element's (an FM element's operator: 1-6, OP1 first)
 //   { element: 'common', key: 36-96 }            a drum set's key
 //   { multi: true, part: 1-16 }                  the multi's (its name aside: parts, effects)
+// The voice's mode (MODE_ID, among the common settings, first) remakes the elements as the FM-1 does: those of a kind
+// the new mode keeps stay, new ones come from the factory voices.
 // Each setting: { id, page, name, value, text, min, max, choices? }: value the number the panel turns, text what it
 // reads as (real units), choices for a list (each value's text). Ids are the page and the name, lower case:
 // "oscillator.coarse", "filter-1.cutoff", "envelope.rate-1".
@@ -14,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const slug = s => s.toLowerCase().replace(/^\d+\s+/, '').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
+export const MODE_ID = 'voice-mode.voice-mode';
 export async function loadDictionary(wasmPath = here + 'dict.wasm') {
   const { instance } = await WebAssembly.instantiate(readFileSync(wasmPath), {});
   const x = instance.exports, mem = () => new Uint8Array(x.memory.buffer);
@@ -47,6 +50,9 @@ export async function loadDictionary(wasmPath = here + 'dict.wasm') {
       if (k > 1) id += `-${k}`;
       out.push({ id, ...p, index: i });
     }
+    /* (the voice's mode first: changing it remakes the elements, so it goes before anything else) */
+    const m = out.findIndex(p => p.id === MODE_ID);
+    if (m > 0) out.unshift(...out.splice(m, 1));
     return out;
   }
   /* a setting changed, as a knob turns it: value a number, or one of its choices' text -> { before, after } */

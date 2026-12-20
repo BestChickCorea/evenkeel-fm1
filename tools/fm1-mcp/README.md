@@ -35,7 +35,7 @@ the FM-1) while the assistant works with it. On a Mac they can share it.
 | `fm1_status` | what's playing: the voice or multi, its mode and elements, whether it's edited, how busy the FM-1 is |
 | `describe_voice` | the voice in words: its elements, algorithm, operators, waves, filters, effects |
 | `list_parameters` | every setting as the FM-1's panel has it: id, page, name, value, real units, range, choices |
-| `set_parameters` | changes settings (several at once, one undo step), heard at once; nothing is stored |
+| `set_parameters` | changes settings (several at once, one undo step), heard at once; nothing is stored. The voice's mode is one of them (applied first: it remakes the elements as the FM-1 does), and so is its name |
 | `undo` | puts back the last change |
 | `play_notes` | plays notes or a chord so you can hear it (the assistant can't) |
 | `list_voices`, `select_voice` | the Internal, Preset 1 and Preset 2 voices; another one played |
@@ -45,7 +45,9 @@ the FM-1) while the assistant works with it. On a Mac they can share it.
 ## How it knows the settings
 
 `dict.wasm` is the FM-1's own panel code (`engine/evkp_ui.c`) built to WebAssembly: the settings' names, pages,
-ranges, units and how a knob turns them are the firmware's, so they can't drift. A change is made there as a knob
+ranges, units and how a knob turns them are the firmware's, so they can't drift. A new voice mode is made the FM-1's
+way too (the elements of a kind it keeps stay, new ones come from the factory voices, built in), and the whole voice
+is sent with its mode (page command 0x7B ops 5 and 6). A change is made there as a knob
 makes it, and the bytes that changed are written to the FM-1's edit buffer (page command 0x7B), as the installer
 page's Edit tab does.
 

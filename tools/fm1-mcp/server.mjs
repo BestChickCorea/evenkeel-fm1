@@ -10,13 +10,16 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as K from '../../web/installer/fm1link.js';
-import { loadDictionary } from './dict.mjs';
+import { loadDictionary, MODE_ID } from './dict.mjs';
 import { REFERENCE, hintFor } from './reference.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const VERSION = '0.9.26';
 const SLOT = k => `${'ABCD'[k >> 4]}${(k & 15) + 1}`;
 const BANKS = ['internal', 'preset1', 'preset2'];
+/* the voice's and the multi's names, kept beside the panel's settings */
+const NAME_ID = 'voice.name', MULTI_NAME_ID = 'multi.name';
+const ALIASES = { mode: MODE_ID, 'voice-mode': MODE_ID, 'voice.mode': MODE_ID, name: NAME_ID };
 const log = (...a) => process.stderr.write(`[fm1-mcp] ${a.join(' ')}\n`);
 
 /* ------------------------------------------------------------------ the FM-1 */
@@ -90,6 +93,11 @@ const nameOf = (b, from, n) => String.fromCharCode(...b.subarray(from, from + n)
 /* the bytes that changed, written as runs (the voice: from byte 1; byte 0, its mode, isn't written here) */
 async function writeDiff(kind, before, after) {
   const l = await connect(), runs = [];
+  if (kind === 'voice' && before[0] !== after[0]) {
+    /* another mode: the whole voice in (page command 0x7B ops 5 and 6, the audition's: the mode too), played */
+    await K.editAudition(l, after);
+    return after.length;
+  }
   for (let i = kind === 'voice' ? 1 : 0; i < after.length; i++) {
     if (before[i] === after[i]) continue;
     let j = i; while (j + 1 < after.length && (after[j + 1] !== before[j + 1] || (j + 2 < after.length && after[j + 2] !== before[j + 2]))) j++;
@@ -128,7 +136,7 @@ const TOOLS = [
       choices: { type: 'boolean', description: 'Each list setting\'s choices too (default true)' } } },
     annotations: { readOnlyHint: true, openWorldHint: false } },
   { name: 'set_parameters', title: 'Change settings (heard at once)',
-    description: 'Changes settings of the voice (or multi) being played, as turning the FM-1\'s knobs does: heard at once (some settings on the next note), not stored. Each change: id (from list_parameters), its scope (element, operator, key; or multi and part) and value (a number within the range, or a choice\'s text). All the changes are one undo step. Returns each setting before and after.',
+    description: 'Changes settings of the voice (or multi) being played, as turning the FM-1\'s knobs does: heard at once (some settings on the next note), not stored. The voice\'s mode ("mode") is applied first and remakes the elements; the voice\'s name is "name" (10 characters), the multi\'s "multi.name" (20). Each change: id (from list_parameters), its scope (element, operator, key; or multi and part) and value (a number within the range, or a choice\'s text). All the changes are one undo step. Returns each setting before and after.',
     inputSchema: { type: 'object', properties: {
       changes: { type: 'array', minItems: 1, items: { type: 'object', properties: {
         id: { type: 'string' }, element: { type: ['integer', 'string'] }, operator: { type: 'integer', minimum: 1, maximum: 6 },
@@ -167,6 +175,7 @@ const TOOLS = [
 ];
 const INSTRUCTIONS = `This server edits the sound of a Yamaha-SY77-style FM synth, an M-VAVE FM-1 running Evenkeel FM1, live over USB.
 - Start with fm1_status, then describe_voice. Find settings with list_parameters (narrow it with page or search) before changing them: every setting has an id, a range and what it reads as.
+- The voice's mode (voice-mode.voice-mode, or "mode": 1-4 FM or sample elements, mono or poly, or a drum set) remakes its elements: change it first, on its own or as the first change, then list the elements again.
 - Change settings with set_parameters, several at once, in the numbers list_parameters gives (or a choice's text). Each call is one undo step; nothing is stored until store_voice, which replaces a voice: only when the person asks.
 - You can't hear the FM-1. After a change, play_notes and ask the person how it sounds; describe what you changed in plain words and musical terms.
 - Read reference (topics: voice, fm, envelopes, filters, samples, effects, recipes) for how the settings shape a sound. Envelope rates: higher is faster.
@@ -210,6 +219,8 @@ async function call(name, a) {
       const scope = scopeOf(a);
       if (scope.multi) await readMulti(); else await readVoice();
       let ps = dict.list(scope, { choices: a.choices !== false });
+      if (scope.multi) ps.unshift({ id: MULTI_NAME_ID, page: 'Multi', name: 'Name', value: JSON.stringify(nameOf(dict.multi(), 0, 20)), text: '20 characters', min: 0, max: 0, isName: true });
+      else if (scope.element === 'common' && !scope.key) ps.splice(1, 0, { id: NAME_ID, page: 'Voice', name: 'Name', value: JSON.stringify(nameOf(dict.voice(), 1, 10)), text: '10 characters', min: 0, max: 0, isName: true });
       if (a.page) ps = ps.filter(p => p.page.toLowerCase().includes(String(a.page).toLowerCase()));
       if (a.search) { const w = String(a.search).toLowerCase().split(/\s+/).filter(Boolean); ps = ps.filter(p => w.every(x => (p.id + ' ' + p.name + ' ' + p.page).toLowerCase().includes(x))); }
       if (!ps.length) return 'No settings match here. (Without page or search, list_parameters gives them all for the scope.)';
@@ -217,6 +228,8 @@ async function call(name, a) {
       const rows = ps.map(p => {
         let s = `${p.id}: ${p.name} = ${p.value}`;
         if (String(p.value) !== p.text) s += ` (${p.text})`;
+        if (p.isName) return `${p.id}: Name = ${p.value} (text, up to ${p.id === NAME_ID ? 10 : 20} characters)`;
+        if (p.id === MODE_ID) s += ' (changing it remakes the elements: kinds the new mode keeps stay, new ones come from the factory voices; do it first, then list the elements again)';
         s += p.choices ? ` choices: ${p.choices.map((c, i) => `${p.min + i} ${c}`).join(', ')}` : ` [${p.min}..${p.max}]`;
         const h = hintFor(p.page, p.name);
         return h ? `${s}  - ${h}` : s;
@@ -230,7 +243,19 @@ async function call(name, a) {
       const before = multi ? await readMulti() : await readVoice(), done = [];
       const playing = await current();
       if (!multi && playing.voice.multi) throw new Error('The FM-1 plays a multi: a voice\'s changes wouldn\'t be heard. Change the multi\'s settings (multi true), or select_voice to play a voice.');
-      for (const c of changes) done.push(dict.set(scopeOf(c), c.id, c.value));
+      /* the voice's mode first (it remakes the elements the other changes are on), then in the order given */
+      const ordered = changes.map(c => ({ ...c, id: ALIASES[c.id] || c.id })).sort((x, y) => (y.id === MODE_ID) - (x.id === MODE_ID));
+      for (const c of ordered) {
+        if (c.id === NAME_ID || c.id === MULTI_NAME_ID) {
+          const len = c.id === NAME_ID ? 10 : 20, at = c.id === NAME_ID ? 1 : 0, b = multi ? dict.multi() : dict.voice();
+          const was = nameOf(b, at, len), nm = String(c.value).replace(/[^\x20-\x7e]/g, ' ').padEnd(len).slice(0, len);
+          b.set(Uint8Array.from(nm, ch => ch.charCodeAt(0)), at);
+          if (multi) dict.setMulti(b); else dict.setVoice(b);
+          done.push({ page: 'Name', name: 'Name', before: { text: `"${was}"` }, after: { text: `"${nm.trim()}"` } });
+          continue;
+        }
+        done.push(dict.set(scopeOf(c), c.id, c.value));
+      }
       const after = multi ? dict.multi() : dict.voice();
       const n = await writeDiff(multi ? 'multi' : 'voice', before, after);
       const c = await current();
@@ -244,7 +269,7 @@ async function call(name, a) {
       const c = await current(), at = u.kind === 'multi' ? `${c.multi.mem}/${c.multi.k}` : `${c.voice.mem}/${c.voice.k}`;
       if (at !== u.at) return `The FM-1 plays another ${u.kind} now: "${u.what}" can't be undone there.`;
       const now = u.kind === 'multi' ? await readMulti() : await readVoice();
-      await writeDiff(u.kind, now, u.before);
+      await writeDiff(u.kind, now, u.before);    /* (another mode: the whole voice back) */
       if (u.kind === 'multi') dict.setMulti(u.before); else dict.setVoice(u.before);
       return `Undone: ${u.what}.`;
     }

@@ -7,6 +7,7 @@
  * Built by build.sh; read by dict.mjs. */
 #include "../../engine/evkp_ui.c"
 #include "dict_rom.h"          /* the wave ROM's info table (the model engines' presets), from build.sh */
+#include "dict_presets.h"      /* the factory Preset 1 and 2 memories (a new voice mode's elements come from them), from build.sh */
 
 #define EXPORT(n) __attribute__((export_name(#n)))
 
@@ -22,6 +23,8 @@ EXPORT(dict_mrec) uint8_t* dict_mrec(void) { return U.mrec; }
 static void prepare(int el, int op, int key, int multi, int part)
 {
     U.h.rom = kDictRom; U.h.romBytes = sizeof kDictRom;
+    U.h.images[EVKP_MEM_P1] = (uint8_t*)kDictP1; U.h.sizes[EVKP_MEM_P1] = sizeof kDictP1;
+    U.h.images[EVKP_MEM_P2] = (uint8_t*)kDictP2; U.h.sizes[EVKP_MEM_P2] = sizeof kDictP2;
     U.el = (int8_t)el; U.op = (int8_t)op; U.drumKey = (int8_t)(key - 36); U.multi = (int8_t)multi; U.part = (int8_t)part;
     U.pendingMode = -1;
 }
@@ -29,7 +32,7 @@ static int usable(const item* it)
 {
     const prm* p = it->p;
     if (p->src == S_SET || it->where == W_GFX) return 0;                       /* (the FM-1's settings: not the voice's) */
-    if (p->src == S_SPEC) return p->off == SP_MVOICE || p->off == SP_MPRESET;   /* (the rest: the panel's own navigation) */
+    if (p->src == S_SPEC) return p->off == SP_VMODE || p->off == SP_MVOICE || p->off == SP_MPRESET;   /* (the rest: the panel's own navigation) */
     if (p->fmt == F_FXP) { const char* n; fxKind(baseOf(&U, it), it->at, &n); if (!n) return 0; }
     return 1;
 }
@@ -82,6 +85,13 @@ EXPORT(dict_set) int dict_set(int i, int v)
 {
     const item* it = at(i);
     if (!it) return 0;
+    if (it->p->src == S_SPEC && it->p->off == SP_VMODE) {
+        /* the voice's mode, at once (the panel asks OCT+ first): the elements of a kind the new mode keeps stay, new
+           ones come from the factory voices, as the FM-1 makes them */
+        if (v >= 0 && v <= 10 && v != U.rec[0]) applyMode(&U, v);
+        U.pendingMode = -1;
+        return U.rec[0];
+    }
     int lo, hi = itemRange(&U, it, &lo);
     if (v < lo) v = lo;
     if (v > hi) v = hi;
