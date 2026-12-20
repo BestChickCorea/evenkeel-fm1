@@ -30,7 +30,11 @@
  *                       [0] -> 0x7B status(0) memory slot edited multi; [1 off(2) n(<= 48)] -> 0x7C its bytes;
  *                       [2 off(2) data(<= 48)]: written (bytes 1-1375), played at once -> 0x7B status;
  *                       [3 k]: stored to internal slot k under its name -> 0x7B status; [4 memory slot]: that voice
- *                       into the edit buffer and played -> 0x7B status. Without PAGE_EDIT: status 2
+ *                       into the edit buffer and played -> 0x7B status. (0.9.23) [5 off(2) data(<= 48)]: written,
+ *                       the mode too, not played; [6]: played as a voice of its own (the page's audition); the multi:
+ *                       [8] -> 0x7B status memory slot edited multi; [9 off(2) n] -> 0x7C its bytes (170);
+ *                       [10 off(2) data]: written, played; [11 k]: stored to internal multi k; [12 memory slot]: that
+ *                       multi taken in, multi mode. Without PAGE_EDIT: status 2
  *   0x76 load        -> 0x76: the busiest audio half of the last 0.1-0.2 s and since start (% of its time), the element
  *                       voice limits (FM, WM), the element voices in use (FM, WM), the cuts so far, flash ok;
  *                       the load test; then (0.8.4 on) where the time went since the last ask, in half percents of

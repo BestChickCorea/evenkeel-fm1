@@ -341,6 +341,27 @@ export async function editWrite(link, off, bytes) {
   }
 }
 export async function editStore(link, k) { const r = await ask(link, 0x7B, [3, k]); if (r[0]) throw new Error('The FM-1 couldn\'t store it.'); }
+/* (0.9.23) the audition: a whole record into the edit buffer, played (nothing stored) */
+export async function editAudition(link, rec) {
+  for (let off = 0; off < rec.length; off += 48) {
+    const r = await ask(link, 0x7B, [5, off & 255, off >> 8, ...rec.subarray(off, Math.min(off + 48, rec.length))]);
+    if (r[0]) throw new Error('The FM-1 refused the voice.');
+  }
+  const p = await ask(link, 0x7B, [6]);
+  if (p[0]) throw new Error('The FM-1 couldn\'t play it.');
+}
+/* (0.9.23) the multi being played */
+export async function multiInfo(link) { const r = await ask(link, 0x7B, [8]); if (r.length < 5) throw new Error('This Evenkeel FM1 has no multi editor (0.9.23 or later).'); return { mem: r[1], k: r[2], edited: !!r[3], multi: !!r[4] }; }
+export async function multiRead(link) {
+  const rec = new Uint8Array(170);
+  for (let off = 0; off < 170; off += 48) { const n = Math.min(48, 170 - off); const b = await ask(link, 0x7B, [9, off & 255, off >> 8, n], 0x7C); if (b.length !== n) throw new Error('The FM-1 sent a short answer.'); rec.set(b, off); }
+  return rec;
+}
+export async function multiWrite(link, off, bytes) {
+  for (let o = 0; o < bytes.length; o += 48) { const r = await ask(link, 0x7B, [10, (off + o) & 255, (off + o) >> 8, ...bytes.subarray(o, Math.min(o + 48, bytes.length))]); if (r[0]) throw new Error('The FM-1 refused the change.'); }
+}
+export async function multiStore(link, k) { const r = await ask(link, 0x7B, [11, k]); if (r[0]) throw new Error('The FM-1 couldn\'t store it.'); }
+export async function multiSelect(link, mem, k) { const r = await ask(link, 0x7B, [12, mem, k]); if (r[0]) throw new Error('The FM-1 couldn\'t take that multi.'); }
 export async function editSelect(link, mem, k) { const r = await ask(link, 0x7B, [4, mem, k]); if (r[0]) throw new Error('The FM-1 couldn\'t take that voice.'); }
 /* a backup file: "EKFM1BAK", then the three parts' lengths, then the parts (the emulator page's format too) */
 export function backupFile(parts) {

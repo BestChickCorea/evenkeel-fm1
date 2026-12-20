@@ -89,6 +89,21 @@ if (process.env.TEST_EDITOR) {
   await L.editStore(link, 20);
   const img3 = await L.readSpace(link, 0, () => {}, 48);
   ok(img3[0x2000 + 1376 * 20 + 63] === 77 && img3[0x2000 + 1376 * 20 + 159] === 9, 'editor: stored to Internal B05');
+  if (process.env.TEST_EDITOR === '23') {
+    const v = new Uint8Array(1376).fill(5); v[0] = 10; v[1375] = 99;
+    await L.editAudition(link, v);
+    rec = await L.editRead(link);
+    ok(rec[0] === 10 && rec[1375] === 99 && rec[700] === 5, 'audition: a whole voice in, its mode too');
+    await L.multiSelect(link, 0, 3); let m = await L.multiInfo(link);
+    let mr = await L.multiRead(link);
+    ok(m.multi && m.k === 3 && mr[1] === 0x41 && mr.length === 170, 'multi: Internal multi 4 taken in, read');
+    await L.multiWrite(link, 58, Uint8Array.from([3, 0, 7, 100, 64, 64, 40])); m = await L.multiInfo(link);
+    mr = await L.multiRead(link);
+    ok(mr[60] === 7 && mr[61] === 100 && m.edited, 'multi: a part changed');
+    await L.multiStore(link, 12);
+    const img4 = await L.readSpace(link, 0, () => {}, 48);
+    ok(img4[0x1000 + 170 * 12 + 60] === 7 && img4[0x1000 + 170 * 12 + 1] === 0x41, 'multi: stored as Internal multi 13');
+  }
 }
 if (rom && wavDir) {
   const files = readdirSync(wavDir).map(n => ({ name: n, bytes: new Uint8Array(readFileSync(wavDir + '/' + n)) }));

@@ -144,6 +144,19 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
 
+## 0.9.23: hear a file's voice before keeping it; effects, drum keys and multis in Edit (19 Dec 2026)
+- **Audition**: in the Library, a file's voice plays on the FM-1 when you pick it (its edit buffer, nothing stored);
+  **Back to the FM-1's voice** returns to the voice or multi it was playing. Page command 0x7B op 5 writes the edit
+  buffer whole, its mode too; op 6 plays it as a voice of its own (`evkp_ui_rec_replaced`, leaving multi mode).
+- **Edit**: the effects (mode, stereo mixes, the two modulation and two reverb units with each type's own settings,
+  named as the panel names them), a drum set's 61 keys (wave, level, fine, shift, pan, outputs, alternate), and a
+  **Multi** tab: name, effects and the 16 parts (voice, volume, pan, tune, shift, outputs), each change played at once,
+  stored to an Internal multi (0x7B ops 8-12: `evkp_ui_mrec_changed`, `evkp_ui_store_multi_to`, `evkp_ui_select_multi`).
+- Checked: the simulated FM-1 (`TEST_EDITOR=23 test_install.mjs`: the audition, a multi read, changed, stored), the
+  page driven in a browser against it (audition, effects, drum keys, multi), the engine (the audition from multi mode,
+  a drum set, a multi's part changed and stored), the voices bit for bit as 0.9.22 (gold: 576 exact), HOLD ALL OK, the
+  emulator.
+
 ## 0.9.22: a librarian and an editor on the installer page; interrupts on at the end of the start (19 Dec 2026)
 - **The installer page in tabs**: Install, Library, Edit, Your waves.
 - **Library** (`web/installer/library.js`): the FM-1's Internal memory read (0x73, 48 bytes at a time) beside a file:

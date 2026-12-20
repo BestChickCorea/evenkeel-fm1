@@ -867,3 +867,32 @@ export function wiringText(rec, at) {
   const a = analyseWiring(w);
   return `${a.edges || 'no modulation'}; out ${a.carriers}${a.fb ? `; feedback ${a.fb}` : ''}`;
 }
+
+/* ---------------------------------------------------------------- the effects (the record's 29 bytes from 11): the
+   panel's own names and ranges (engine/evkp_ui.c kEffects, fxKind, revName, fxMax) */
+export const FX_MODES = ["0: off", "1: two chains", "2: Rev 1+2 on group 1", "3: Mod 1 L + Mod 2 R into Revs"], MOD_TYPES = ["0 Through", "1 St.Chorus", "2 St.Flange", "3 Ensemble", "4 Tremolo"], REV_TYPES = ["0 Through", "1 Rev.Hall", "2 Rev.Room", "3 Rev.Plate", "4 Rev.Church", "5 Rev.Club", "6 Rev.Stage", "7 Bath Room", "8 Metal Rev", "9 Single Dly", "10 Delay L,R", "11 St.Echo", "12 Doubler 1", "13 Doubler 2", "14 Ping-Pong", "15 Pan Refl.", "16 Early Ref.", "17 Gate Rev.", "18 Reverse Gate", "19 FB E.Ref.", "20 FB Gate", "21 FB Reverse", "22 S.Dly&Rev", "23 L/R Dly&Rev", "24 Tunnel Rev.", "25 Tone Ctrl 1", "26 Dly+Tone1", "27 L/R Dly+Tone1", "28 Tone Ctrl 2", "29 Dly+Tone2", "30 L/R Dly+Tone2", "31 Dist+Rev", "32 Dist+S.Dly", "33 Dist+L/R Dly", "34 Distortion", "35 Ind.Delay", "36 Ind.Tone", "37 Ind.Dist", "38 Ind.Rev", "39 Ind.Dly&Rev", "40 Ind.Rev&Dly"], PART_OUTPUTS = ["Off", "Output 1", "Output 2", "Both"];
+const K = { NONE: 0, MODFREQ: 1, PCT100: 2, MODDELAY: 3, PCT99: 4, PHASE: 5, REVTIME: 6, LPF: 7, HPF: 8, INITDELAY: 9, DELAY300: 10, DELAY152: 11, DELAY50: 12, ROOMSIZE: 13, DIRECTION: 14, GAINDB: 15, BRILLIANCE: 16, HIGHCTL: 17 };
+const MOD_KINDS = [[0, 0, 0, 0], [1, 2, 2, 0], [1, 2, 3, 4], [1, 2, 0, 0], [1, 2, 5, 0]];
+const MOD_NAMES = [[], ['Mod frequency', 'Pitch mod depth', 'Amp mod depth'], ['Mod frequency', 'Mod depth', 'Mod delay', 'Feedback'], ['Mod frequency', 'Mod depth'], ['Mod frequency', 'Mod depth', 'Phase']];
+const RV = [6, 7, 9], ER = [13, 7, 9], FBER = [13, 7, 4];
+const REV_KINDS = [[0, 0, 0], RV, RV, RV, RV, RV, RV, RV, RV, [10, 10, 4], [10, 10, 4], [11, 11, 4], [12, 8, 7], [12, 12, 7], [11, 11, 4], [13, 4, 14], ER, ER, ER, FBER, FBER, FBER,
+  [6, 11, 4], [6, 11, 11], [6, 11, 4], [15, 15, 15], [16, 10, 4], [16, 10, 4], [8, 15, 7], [16, 10, 4], [16, 10, 4], [6, 2, 2], [10, 4, 2], [10, 4, 2], [2, 8, 7], [11, 11, 4], [16, 16, 15],
+  [2, 2, 7], [6, 6, 17], [11, 4, 6], [6, 11, 4]];
+function revName(t, i) {
+  const k = REV_KINDS[t][i];
+  const sw = { 9: ['Delay time', 'Feedback delay', 'Feedback'], 12: ['Delay time', 'HPF', 'LPF'], 14: ['Pre-delay', 'Delay time', 'Feedback'], 15: ['Room size', 'Feedback', 'Direction'],
+    23: ['Reverb time', 'Left delay', 'Right delay'], 25: ['Low (800 Hz)', 'Mid (1.26 kHz)', 'High (3 kHz)'], 28: ['HPF', 'Mid (1.26 kHz)', 'LPF'], 31: ['Reverb time', 'Distortion', 'Dist/rev balance'],
+    32: ['Delay time', 'Feedback', 'Distortion'], 33: ['Delay time', 'Feedback', 'Distortion'], 34: ['Distortion', 'HPF', 'LPF'], 36: ['Left brilliance', 'Right brilliance', 'Mid (1.26 kHz)'],
+    37: ['Left distortion', 'Right distortion', 'LPF'], 38: ['Left reverb time', 'Right reverb time', 'High control'], 39: ['Delay time', 'Feedback', 'Reverb time'] };
+  if ([10, 11, 13, 35].includes(t)) return i === 0 ? 'Left delay' : i === 1 ? 'Right delay' : k === K.LPF ? 'LPF' : 'Feedback';
+  if (sw[t]) return sw[t][i];
+  return { 6: 'Reverb time', 7: 'LPF', 8: 'HPF', 9: 'Initial delay', 13: 'Room size', 4: 'Feedback', 16: 'Brilliance', 10: 'Delay time', 11: 'Delay time', 12: 'Delay time' }[k] || null;
+}
+const FX_MAX = { 1: 99, 2: 100, 3: 74, 4: 99, 5: 16, 6: 41, 7: 14, 8: 8, 9: 50, 10: 75, 11: 38, 12: 100, 13: 27, 14: 1, 15: 12, 16: 12, 17: 9 };
+/* a unit's settings (base: the record's byte of the effects' mode, 11 for a voice, 20 for a multi): [name, byte, max] */
+export function fxParams(rec, base, unit) {
+  const out = [];
+  if (unit < 2) { const at = base + 1 + 7 * unit, ty = Math.min(4, rec[at]); MOD_KINDS[ty].forEach((k, i) => { if (k) out.push([MOD_NAMES[ty][i], at + 3 + i, FX_MAX[k]]); }); }
+  else { const at = base + 15 + 6 * (unit - 2), ty = Math.min(40, rec[at]); REV_KINDS[ty].forEach((k, i) => { if (k) out.push([revName(ty, i), at + 3 + i, FX_MAX[k]]); }); }
+  return out;
+}

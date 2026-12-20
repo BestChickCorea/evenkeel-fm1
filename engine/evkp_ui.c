@@ -1900,6 +1900,33 @@ void evkp_ui_select(evkp_ui* ui, int mem, int k)
     ui->mem = (int8_t)clampi(mem, 0, EVKP_MEMS - 1); ui->k = (int8_t)clampi(k, 0, 63);
     loadVoice(ui); changed(ui, 1);
 }
+void evkp_ui_rec_replaced(evkp_ui* ui)
+{
+    if (ui->multi) {                           /* (to voice mode, as setPlayMode, the edit buffer kept: no copy of it in RAM) */
+        if (ui->h.note) for (int k = 0; k < EVKP_UI_KEYS; ++k) if (ui->keyDown[k]) { ui->h.note(ui->h.user, ui->part, ui->pendingNote[k], 0); ui->keyDown[k] = 0; }
+        ui->multi = 0; ui->set.playMode = 0; ui->storedFlags |= 16;
+        seqSync(ui);
+    }
+    if (!validMode(ui->rec[0])) { ui->rec[0] = 0xFF; }
+    ui->edited = 1; ui->pendingMode = -1;
+    if (ui->el >= elementCount(ui->rec) || isDrumSet(ui->rec)) ui->el = -1;
+    changed(ui, 1);
+    build(ui);
+    if (ui->page[(int)ui->mode] >= nPages) ui->page[(int)ui->mode] = 0;
+}
+void evkp_ui_mrec_changed(evkp_ui* ui) { ui->medited = 1; multiChanged(ui, 0); }
+void evkp_ui_store_multi_to(evkp_ui* ui, int k)
+{
+    ui->saveTo = (int8_t)clampi(k, 0, 15);
+    for (int i = 0; i < 20; ++i) ui->saveName[i] = (char)(ui->mrec[i] >= 32 && ui->mrec[i] <= 126 ? ui->mrec[i] : ' ');
+    storeMulti(ui);
+}
+void evkp_ui_select_multi(evkp_ui* ui, int mem, int k)
+{
+    ui->mmem = (int8_t)clampi(mem, 0, EVKP_MEMS - 1); ui->mk = (int8_t)clampi(k, 0, 15);
+    ui->set.multiMem = (uint8_t)(ui->mmem * 16 + ui->mk); ui->storedFlags |= 16;
+    if (!ui->multi) setPlayMode(ui, 1); else loadMulti(ui);
+}
 void evkp_ui_start(evkp_ui* ui, int mem, int k)
 {
     ui->mem = (int8_t)clampi(mem, 0, EVKP_MEMS - 1); ui->k = (int8_t)clampi(k, 0, 63);

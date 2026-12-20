@@ -110,7 +110,7 @@ static void sim_load(uint8_t* b) { b[0] = 41; b[1] = 77; b[2] = 16; b[3] = 16; b
 #define PAGE_TAIL_PTR (flash + TAIL_AT)
 #define PAGE_HEAD_CRC sim_head_crc
 /* (0.9.22) the editor (0x7B): an edit buffer, the internal memory's voices taken into it and stored from it */
-static uint8_t sim_rec[1376]; static int sim_mem, sim_k, sim_edited, sim_edits;
+static uint8_t sim_rec[1376], sim_mrec[170]; static int sim_mem, sim_k, sim_edited, sim_edits, sim_mmem, sim_mk, sim_medited, sim_multi;
 static void page_reply(uint32_t cmd, int status, uint32_t a);
 static void sim_edit(const uint8_t* b, uint32_t n)
 {
@@ -120,6 +120,13 @@ static void sim_edit(const uint8_t* b, uint32_t n)
     else if (b[0] == 2 && n >= 4u) { const uint32_t k = n - 3u; if (off < 1u || off + k > sizeof sim_rec || k > 48u) { page_reply(0x7B, 1, off); return; } memcpy(sim_rec + off, b + 3, k); sim_edited = 1; sim_edits++; page_reply(0x7B, 0, off); }
     else if (b[0] == 3 && n >= 2u && b[1] < 64u) { memcpy(internal + 0x2000 + 1376u * b[1], sim_rec, 1376); sim_mem = 0; sim_k = b[1]; sim_edited = 0; page_reply(0x7B, 0, b[1]); }
     else if (b[0] == 4 && n >= 3u && b[1] < 3u && b[2] < 64u) { sim_mem = b[1]; sim_k = b[2]; sim_edited = 0; if (b[1] == 0) memcpy(sim_rec, internal + 0x2000 + 1376u * b[2], 1376); else memset(sim_rec, 0, sizeof sim_rec); page_reply(0x7B, 0, 0); }
+    else if (b[0] == 5 && n >= 4u) { const uint32_t k = n - 3u; if (off + k > sizeof sim_rec || k > 48u) { page_reply(0x7B, 1, off); return; } memcpy(sim_rec + off, b + 3, k); page_reply(0x7B, 0, off); }
+    else if (b[0] == 6) { sim_edited = 1; sim_edits++; page_reply(0x7B, 0, 0); }
+    else if (b[0] == 8) { const uint8_t r[5] = {0, (uint8_t)sim_mmem, (uint8_t)sim_mk, (uint8_t)sim_medited, (uint8_t)sim_multi}; ota_send_msg(0x7B, r, 5); }
+    else if (b[0] == 9 && n >= 4u) { const uint32_t k = b[3] > 48u ? 48u : b[3]; if (off + k > sizeof sim_mrec) { page_reply(0x7B, 1, off); return; } ota_send_msg(0x7C, sim_mrec + off, k); }
+    else if (b[0] == 10 && n >= 4u) { const uint32_t k = n - 3u; if (off + k > sizeof sim_mrec || k > 48u) { page_reply(0x7B, 1, off); return; } memcpy(sim_mrec + off, b + 3, k); sim_medited = 1; sim_edits++; page_reply(0x7B, 0, off); }
+    else if (b[0] == 11 && n >= 2u && b[1] < 16u) { memcpy(internal + 0x1000 + 170u * b[1], sim_mrec, 170); sim_mmem = 0; sim_mk = b[1]; sim_medited = 0; page_reply(0x7B, 0, b[1]); }
+    else if (b[0] == 12 && n >= 3u && b[1] < 3u && b[2] < 16u) { sim_mmem = b[1]; sim_mk = b[2]; sim_multi = 1; sim_medited = 0; if (b[1] == 0) memcpy(sim_mrec, internal + 0x1000 + 170u * b[2], 170); else memset(sim_mrec, 0, sizeof sim_mrec); page_reply(0x7B, 0, 0); }
     else page_reply(0x7B, 1, 0);
 }
 #define PAGE_EDIT sim_edit
@@ -139,7 +146,7 @@ int main(int argc, char** argv)
     tail_len = (uint32_t)strtoul(argv[2], 0, 0); tail_crc = (uint32_t)strtoul(argv[3], 0, 0);
     for (uint32_t i = 0; i < sizeof internal; ++i) internal[i] = (uint8_t)(i * 7u);
     if (getenv("FM1SIM_INTERNAL")) { FILE* g = fopen(getenv("FM1SIM_INTERNAL"), "rb"); if (g) { if (fread(internal, 1, sizeof internal, g)) {} fclose(g); } }   /* (0.9.22: the librarian's tests) */
-    memcpy(sim_rec, internal + 0x2000, sizeof sim_rec);
+    memcpy(sim_rec, internal + 0x2000, sizeof sim_rec); memcpy(sim_mrec, internal + 0x1000, sizeof sim_mrec);
     tail_ok = (uint8_t)page_tail_check();
     if (!tail_ok && swap_valid(flash + TAIL_AT, sim_head_crc)) { page_swapped = 1; tail_ok = 1; }
     while (!eof) {
