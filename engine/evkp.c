@@ -1768,6 +1768,11 @@ EVKP_HOT static void aaSet(evkp_stream* st, float step)
 }
 EVKP_HOT static float aaRun(evkp_stream* st, float x)
 {
+    /* (0.9.23) unrolled even though the FM-1's build turns unrolling off for this file (-fno-unroll-loops): the two
+       sections in a row are some 12% faster, for 40 bytes of RAM code (Julius Vitkauskas' measurement) */
+#if defined(__clang__)
+#pragma clang loop unroll(full)
+#endif
     for (int k = 0; k < 2; ++k) {                   /* transposed direct form II; b1 = 2 b0, b2 = b0 */
         const float b0 = st->aaC[3 * k], a1 = st->aaC[3 * k + 1], a2 = st->aaC[3 * k + 2];
         float* z = st->aaZ + 2 * k;

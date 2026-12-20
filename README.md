@@ -152,6 +152,13 @@ The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, 
   named as the panel names them), a drum set's 61 keys (wave, level, fine, shift, pan, outputs, alternate), and a
   **Multi** tab: name, effects and the 16 parts (voice, volume, pan, tune, shift, outputs), each change played at once,
   stored to an Internal multi (0x7B ops 8-12: `evkp_ui_mrec_changed`, `evkp_ui_store_multi_to`, `evkp_ui_select_multi`).
+- **pi32v2-llvm 23.1.8-2** for the app (`pi32v2-llvm-23.1.8-2-linux-x64.tar.xz`, SHA-256
+  `8d56aeb31eb3ea3ac9e75e103253961330e5fa3993469f5dc0b27ad9631902ef`), on Julius Vitkauskas' advice: the linker's
+  `-pi32v2-far-thunks` in place of `-pi32v2-large-program` (a long-call thunk only where a 4-byte call can't reach: one,
+  RAM code to `releaseNote`), and the anti-aliasing filter's two sections unrolled (`#pragma clang loop unroll(full)` in
+  `aaRun`; evkp.c is built with `-fno-unroll-loops`): flash code 4,156 B smaller, RAM code 264 B smaller, anti-aliased
+  sample voices some 10% faster than JieLi's compiler built them (his measurement). The update loader is still built by
+  23.1.8-1 (`--loader-llvm`), byte for byte as 0.9.20-0.9.22 had it, until -2's loader is tried on an FM-1.
 - Checked: the simulated FM-1 (`TEST_EDITOR=23 test_install.mjs`: the audition, a multi read, changed, stored), the
   page driven in a browser against it (audition, effects, drum keys, multi), the engine (the audition from multi mode,
   a drum set, a multi's part changed and stored), the voices bit for bit as 0.9.22 (gold: 576 exact), HOLD ALL OK, the

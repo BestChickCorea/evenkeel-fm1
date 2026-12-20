@@ -53,10 +53,13 @@ def cc(*a): return run(TC / "pi32v2" / "bin" / "clang", *a)
 # package: the first-stage loader and two config blobs.)
 LLVM = None
 COMPILER = "?"           # the compiler, as the build prints it
-FP = ["-ffp-contract=off",       # (LLVM: no fused multiply-adds, so the float results stay as JieLi's compiler has them)
-      "-mllvm", "-pi32v2-large-program=true"]   # (calls between the flash and RAM code: call.xl, 6 bytes; the 4-byte call reaches 4 MiB)
+FP = ["-ffp-contract=off"]       # (LLVM: no fused multiply-adds, so the float results stay as JieLi's compiler has them)
+# (0.9.23) calls between the flash and the RAM code: pi32v2-llvm 23.1.8-2's linker adds a long-call thunk only where a
+# 4-byte call can't reach (-pi32v2-far-thunks); 23.1.8-1 has no such option, so every call is the 6-byte call.xl there
+# (-pi32v2-large-program). FAR is set once the linker is known.
+FAR = []
 def app_cc(*a): return run(LLVM / "clang", *a) if LLVM else cc(*a)
-def app_cflags(): return CFLAGS + (FP if LLVM else [])
+def app_cflags(): return CFLAGS + (FP + FAR[1] if LLVM else [])
 
 
 def syms(elf):
@@ -214,7 +217,7 @@ def build_loader(out):
     d = out / "loader"; d.mkdir(parents=True, exist_ok=True)
     flags = ["-target", "pi32v2", "-Os", "-ffunction-sections", "-fno-builtin", "-Wall", "-Wno-unused-function", *INC[:2]]
     app_cc("-target", "pi32v2", "-c", BSP / "loader" / "crt0_ldr.S", "-o", d / "crt0_ldr.o")
-    app_cc(*flags, *(FP if LLVM else []), "-c", BSP / "loader" / "loader.c", "-o", d / "loader.o")
+    app_cc(*flags, *(FP + ["-mllvm", "-pi32v2-large-program=true"] if LLVM else []), "-c", BSP / "loader" / "loader.c", "-o", d / "loader.o")   # (as 0.9.20 built it)
     elf = d / "loader.elf"
     run(LLVM / "ld.lld" if LLVM else TC / "pi32v2" / "bin" / "ld", "--gc-sections", "-e", "_start", "-T", BSP / "loader" / "loader.ld", d / "crt0_ldr.o", d / "loader.o", "-o", elf)
     for name, (vma, _, size) in sections(elf).items():
@@ -248,7 +251,7 @@ def build_app(out, blob, ident, version="0.9.17"):
     elf = out / "app.elf"
     if LLVM:
         rt = LLVM.parent / "lib" / "clang" / "23" / "lib" / "pi32v2" / "libclang_rt.builtins.a"
-        run(LLVM / "ld.lld", "--gc-sections", "-e", "_start", "-T", HERE / "app.ld", *objs, rt, "-o", elf)
+        run(LLVM / "ld.lld", *FAR[0], "--gc-sections", "-e", "_start", "-T", HERE / "app.ld", *objs, rt, "-o", elf)
     else:
         rt = TC / "pi32v2" / "lib" / "r3" / "libcompiler_rt.a"
         run(TC / "pi32v2" / "bin" / "ld", "--gc-sections", "-e", "_start", "-T", HERE / "app.ld", *objs, rt, "-o", elf)
@@ -283,6 +286,8 @@ def main():
     ap.add_argument("--compiler", choices=("llvm", "jieli"), default="llvm", help="the app's compiler: the open pi32v2-llvm "
                     "(the default) or JieLi's")
     ap.add_argument("--llvm", type=Path, help="pi32v2-llvm's bin directory (else $PI32V2_LLVM, else ~/.pi32v2-llvm/bin)")
+    ap.add_argument("--loader-llvm", type=Path, help="(0.9.23) another pi32v2-llvm for the update loader alone: the "
+                    "loader as an earlier release built it, byte for byte, until a new compiler's loader is tried on an FM-1")
     a = ap.parse_args()
     global LLVM, COMPILER
     if a.compiler == "llvm":
@@ -294,6 +299,9 @@ def main():
         COMPILER = f"pi32v2-llvm {LLVM.parent.name.replace('pi32v2-llvm-', '').split('-linux')[0].split('-macos')[0]}" + (f" ({m.group(1)}, {m.group(2)})" if m else "")
     else:
         COMPILER = f"JieLi clang ({TC.resolve().name})"   # (JIELI_TOOLCHAIN, else ~/.jieli/toolchain; not needed with LLVM)
+    if LLVM:
+        far = subprocess.run([LLVM / "ld.lld", "-mllvm", "-pi32v2-far-thunks", "--version"], capture_output=True).returncode == 0
+        FAR[:] = [["-mllvm", "-pi32v2-far-thunks"], []] if far else [[], ["-mllvm", "-pi32v2-large-program=true"]]
     COMPILER = COMPILER[:47]
     print(f"compiler {COMPILER}")
     out = a.out; out.mkdir(parents=True, exist_ok=True)
@@ -313,7 +321,10 @@ def main():
     assert sec2[".evk_sound"][1] == start, "the sound data moved"
     (out / "app.bin").write_bytes(img)
     (out / "sound-tail.bin").write_bytes(tail)
-    ota = build_loader(out)
+    if a.loader_llvm and LLVM:
+        keep = LLVM; LLVM = a.loader_llvm.resolve(); ota = build_loader(out); LLVM = keep
+    else:
+        ota = build_loader(out)
     env = dict(os.environ)
     env.setdefault("AC79_SDK", str(Path.home() / "fw-AC79_AIoT_SDK"))
     r = subprocess.run([sys.executable, str(BSP / "tools" / "fm1pkg.py"), str(out / "app.bin"), str(out / "ota.bin"),
