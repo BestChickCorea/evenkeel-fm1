@@ -144,6 +144,28 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
 
+## 0.9.22: a librarian and an editor on the installer page; interrupts on at the end of the start (19 Dec 2026)
+- **The installer page in tabs**: Install, Library, Edit, Your waves.
+- **Library** (`web/installer/library.js`): the FM-1's Internal memory read (0x73, 48 bytes at a time) beside a file:
+  SY77/TG77 disk files, SY77 SysEx (desktop Evenkeel's `core/SysEx.cpp`, ported), DX7 / DX7II / TX802 and TX81Z /
+  DX21 / DX100 banks, Evenkeel backups and voices. Voices and multis put, swapped (multis follow), renamed, cleared;
+  voices bring the pan memories and micro tuning they use. Only the changed parts are sent (0x74), then kept (0x75).
+  Out: SY77 SysEx (a voice, the bank), DX7 SysEx (a voice, 32-voice banks: one FM element on a DX7 algorithm),
+  Evenkeel voice and bank files.
+- **DX7 voices**: each algorithm wired in the SY77's own terms (input sources, registers, the accumulator), checked
+  against the DX7's chart (all 32, `test_library.mjs`); the X-Factory EG and output-level tables, msfa's level scaling,
+  pitch EG and LFO arithmetic. **Four-operator voices**: the 8 algorithms on OP1-OP4, the TX81Z's waves as the SY77's
+  first 8, its EG on the SY77's segments, its 64 ratios.
+- **Edit**: the voice being played, every setting, each change played at once (page command 0x7B: the panel's edit
+  buffer read, written, stored to a slot, another voice taken in; `evkp_ui_rec_changed`, `evkp_ui_store_to`,
+  `evkp_ui_select`). The algorithm rewires the operators as the SY77's job does.
+- **Interrupts on only at the end of the start**: felucca-bsp's `irq_restore` always ran `sti`, so the first flash read
+  or chip test turned them on before `fm1_irq_enable_all`, and the audio interrupt rendered while the engine was still
+  being set up. Now it turns them back on only if `irq_save` found them on (`fm1_irq_live`).
+- Checked: the simulated FM-1 (install, sounds, backup, restore, the librarian's reads and writes, the editor, your
+  waves: `TEST_EDITOR=1 test_install.mjs`), `test_library.mjs`, the voices bit for bit as before (gold: 576 exact),
+  HOLD ALL OK, the emulator; and on an FM-1.
+
 ## 0.9.20: built by an open compiler (19 Dec 2026)
 - **The open toolchain**: the firmware, the app and its update loader, is built by Julius Vitkauskas's
   [pi32v2-llvm](https://github.com/jvitkauskas/pi32v2-llvm) (release 23.1.8-1, LLVM 23.1.8 at 580601c) instead of
@@ -679,7 +701,7 @@ Evenkeel's files the desktop tools use (core/FmEngine, FmAlgorithms, WmWaves).
   the ROM is cut between waves). Internal memory at 0xE5000, settings and patterns at 0xFD000; RAM 403 of 432 KB.
 - The Evenkeel page (`web/installer/`, built by `make_site.py`: one HTML file with the package, the sounds and the
   wave ROM inside): Connect, Install (M-VAVE's update protocol over Web MIDI, as felucca-bsp's `fm1_install.py`), the sounds,
-  Back up and Restore (the emulator's backup format), your own waves (0.9.19). Chrome or Edge.
+  Back up and Restore (the emulator's backup format), your own waves (0.9.19), the Library and Edit tabs (0.9.22). Chrome or Edge.
 - `firmware/tests/fm1sim.c`: an FM-1 simulated on a computer with felucca-bsp's real update entry and loader and
   Evenkeel's transfers; `web/installer/test_install.mjs` installs, sends the sounds, backs up and restores against
   it (the flash after it: the app area exactly the package's, the app decrypting to app.bin, the tail in place, the
