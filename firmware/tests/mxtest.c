@@ -35,17 +35,17 @@ int main(int c, char** v) {
   b[22] = 100; b[23] = (uint8_t)(int8_t)-100;
   apply();
   OK(fm1.voice.mx.on && fm1.voice.mx.r[0].src == EVKP_MXS_LANEA && fm1.voice.mx.lane[0].len == 2, "read back: lane A to level, 2 steps");
-  evkp_set_tempo(&fm1.synth, 120.f); evkp_set_beat(&fm1.synth, 0.0);
+  evkp_set_tempo(&fm1.synth, 120.f); evkp_set_beat(&fm1.synth, 0, 0.f);
   evkp_fm1_midi(&fm1, 0x90, 60, 100); rmsBlocks(86);     /* settle 0.25 s */
   /* 1/8 at 120 = 250 ms = 86 blocks of 128: loud, quiet, loud, quiet (+24 dB and -24 dB: 48 dB apart) */
-  double lv[8]; evkp_set_beat(&fm1.synth, 0.0);
+  double lv[8]; evkp_set_beat(&fm1.synth, 0, 0.f);
   for (int i = 0; i < 8; i++) { rmsBlocks(20); lv[i] = rmsBlocks(46); rmsBlocks(20); }
   printf("  eighths' levels:"); for (int i = 0; i < 8; i++) printf(" %.4f", lv[i]); printf("\n");
   int alt = 1; for (int i = 0; i < 7; i++) alt &= (i % 2 == 0) ? lv[i] > lv[i + 1] * 30 : lv[i + 1] > lv[i] * 30;
   OK(alt, "lane A steps the level every eighth, about 48 dB apart");
   evkp_fm1_midi(&fm1, 0x80, 60, 0); rmsBlocks(400);
   /* the tempo follows: at 60 bpm an eighth is 500 ms */
-  evkp_set_tempo(&fm1.synth, 60.f); evkp_set_beat(&fm1.synth, 0.0);
+  evkp_set_tempo(&fm1.synth, 60.f); evkp_set_beat(&fm1.synth, 0, 0.f);
   evkp_fm1_midi(&fm1, 0x90, 60, 100);
   double a1 = (rmsBlocks(20), rmsBlocks(130)), a2 = (rmsBlocks(40), rmsBlocks(130));
   printf("  at 60 bpm: %.4f then %.4f\n", a1, a2);
@@ -96,9 +96,9 @@ int main(int c, char** v) {
       evkp_fm1_clock(&fm1, 0xF8, ms);
       int n = 1103 + carry; while (n >= 128) { evkp_fm1_render(&fm1, 128); n -= 128; } carry = n; ms += 25; evkp_fm1_clock(&fm1, 0, ms);
     }
-    printf("  clock: tempo %.2f bpm, PLAY %.2f, beat %.3f (ticks say %.3f)\n", fm1.clkBpm, fm1.arp.bpm, fm1.synth.beat, fm1.clkTicks / 24.0);
+    printf("  clock: tempo %.2f bpm, PLAY %.2f, beat %.3f (ticks say %.3f)\n", fm1.clkBpm, fm1.arp.bpm, (fm1.synth.beatW + (double)fm1.synth.beatF), fm1.clkTicks / 24.0);
     OK(fabsf(fm1.clkBpm - 100.f) < 1.f && fabsf(fm1.arp.bpm - 100.f) < 1.f && fabsf(fm1.synth.bps * 60.f - 100.f) < 1.f, "MIDI clock at 100 bpm: the beat's tempo and PLAY's follow");
-    OK(fabs(fm1.synth.beat - fm1.clkTicks / 24.0) < 0.1, "the beat where the ticks put it");
+    OK(fabs((fm1.synth.beatW + (double)fm1.synth.beatF) - fm1.clkTicks / 24.0) < 0.1, "the beat where the ticks put it");
     for (int k = 0; k < 30; k++) { rmsBlocks(8); ms += 25; evkp_fm1_clock(&fm1, 0, ms); }
     OK(fm1.clkBpm == 0.f && fabsf(fm1.synth.bps * 60.f - (float)(fm1.settings.arpBpm ? fm1.settings.arpBpm : 120)) < 0.01f, "the clock gone: PLAY's tempo again");
   }

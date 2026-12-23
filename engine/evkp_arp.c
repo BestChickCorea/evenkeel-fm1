@@ -335,7 +335,7 @@ static int markovStep(evkp_arp* a, int* vel)
 static void steps(evkp_arp* a, evkp_synth* s)
 {
     if (!stepped(a)) return;
-    const double step = (double)stepBeats[a->rate] * 60.0 / (double)a->bpm * (double)a->sr;
+    const int32_t step = (int32_t)(stepBeats[a->rate] * 60.f / a->bpm * a->sr * 256.f + 0.5f);   /* (256ths of a sample) */
     if (a->playing >= 0 && a->untilOff <= 0) silence(a, s);
     while (a->untilStep <= 0) {
         int vel = 100;
@@ -345,7 +345,7 @@ static void steps(evkp_arp* a, evkp_synth* s)
             evkp_midi_note_on(s, a->channel, note, vel > 0 ? vel : 100);
             a->playing = note;
             /* a full gate ties into the next step (it is let go just before the next note) */
-            a->untilOff = a->gate >= 1.f ? step + 1.0 : step * (double)a->gate;
+            a->untilOff = a->gate >= 1.f ? step + 256 : (int32_t)((float)step * a->gate);
         }
         a->untilStep += step;
     }
@@ -356,5 +356,5 @@ void evkp_arp_render_groups(evkp_arp* a, evkp_synth* s, float* const g[4], int n
     void (*volatile render)(evkp_synth*, float* const*, int) = s->render ? s->render : evkp_render_groups;
     steps(a, s);
     render(s, g, numSamples);
-    if (stepped(a)) { a->untilStep -= numSamples; if (a->playing >= 0) a->untilOff -= numSamples; }
+    if (stepped(a)) { a->untilStep -= numSamples * 256; if (a->playing >= 0) a->untilOff -= numSamples * 256; }
 }

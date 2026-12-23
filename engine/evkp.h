@@ -249,7 +249,7 @@ typedef struct {
     /* (0.9.27) the mod matrix: each route's smoothed value, the note's random value, the beat it started on, and what
        the routes make of the element's level (a gain), pan and main LFO speed */
     float mxSm[EVKP_MX_ROUTES], mxRand, mxLevel, mxPan, mxRate;
-    double mxStart;
+    uint32_t mxStartW; float mxStartF;           /* the beat it started on: whole beats, and the fraction */
     int8_t mxInit;
     /* the pool, and the savings */
     int8_t inUse, fBypass[2];
@@ -309,7 +309,7 @@ typedef struct evkp_synth_ {
     uint32_t clock;                             /* samples rendered (the tonewheels keep their phase by it) */
     /* (0.9.27) the beat the mod matrix's tempo LFOs and step lanes follow: beats (quarter notes) since the start, and
        how many a second (PLAY's tempo, or MIDI clock's: evkp_set_tempo, evkp_set_beat) */
-    double beat;
+    uint32_t beatW; float beatF;                /* (0.9.28: whole beats and a fraction, not a double: none in the audio path) */
     float bps;
     float mxMv[EVKP_PARTS][4];                  /* each part's tempo LFOs and lanes this chunk (mxMvAt: the clock + 1 they're for) */
     uint32_t mxMvAt[EVKP_PARTS];
@@ -389,7 +389,8 @@ float evkp_load(const evkp_stats* st, float sampleRate);
 float evkp_effects_load(float effectNsPerSample);      /* the same for an effect's measured desktop cost */
 /* (0.9.27) the beat: its tempo (beats a minute) and, from MIDI clock, where it is (beats since the start) */
 void evkp_set_tempo(evkp_synth* s, float bpm);
-void evkp_set_beat(evkp_synth* s, double beat);
+void evkp_set_beat(evkp_synth* s, uint32_t whole, float frac);
+void evkp_beat_add(evkp_synth* s, float beats);   /* (forward or back, up to a beat or so) */
 /* For the panel: a setting in its units (LFO speed in Hz, delays in seconds, a filter's cutoff in Hz), and the wave
  * ROM's first entry for a wave number (24 bytes: number - 1, flags (4: a model engine), rate, root, gain, model type,
  * its twelve settings), or 0 */

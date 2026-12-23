@@ -13,7 +13,6 @@ static int8_t s8(int v) { return (int8_t)(v < -128 ? -128 : v > 127 ? 127 : v); 
 static uint8_t u8(int v) { return (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v); }
 static int mini(int a, int b) { return a < b ? a : b; }
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
-static long roundl_(double x) { return x >= 0 ? (long)(x + 0.5) : -(long)(-x + 0.5); }
 static void zero(void* p, unsigned n) { uint8_t* b = (uint8_t*)p; while (n--) *b++ = 0; }
 /* the 29 effect bytes, as Evenkeel's decodeEffects reads them (mode at most 3, the stereo mixes a bit each) */
 static void effects(uint8_t* out, const uint8_t* b)
@@ -144,8 +143,9 @@ static void micro(evkp_voice* p, const uint8_t* image, uint32_t size, int sel)
             for (int n = 65; n < 128; ++n) FIX(n, n - 1);
             #undef FIX
             for (int n = 0; n < 128; ++n) {
-                const float pitch = 1.f + (float)v[n] * 12.f / 1024.f;
-                const long d = roundl_(((double)pitch - n) * 1000.0);
+                /* ((1 + v * 12 / 1024) - n) * 1000, rounded half away from zero: exact in whole numbers (0.9.28: no doubles) */
+                const long q = ((long)1024 + 12L * v[n] - 1024L * n) * 1000L;
+                const long d = q >= 0 ? (q + 512) / 1024 : -((-q + 512) / 1024);
                 p->micro[n] = (int16_t)(d < -32000 ? -32000 : d > 32000 ? 32000 : d);
             }
         }

@@ -257,6 +257,10 @@ def build_app(out, blob, ident, version="0.9.17"):
         run(TC / "pi32v2" / "bin" / "ld", "--gc-sections", "-e", "_start", "-T", HERE / "app.ld", *objs, rt, "-o", elf)
     s, sec = syms(elf), sections(elf)
     assert s["_start"] == APP_BASE, hex(s["_start"])
+    # (0.9.28) the chip's FPU is single precision: no software doubles and no 64-bit helpers anywhere in the app (the
+    # audio's deadline is 2.9 ms; a double there costs tens of cycles an operation). A build that links one stops here.
+    soft = sorted(n for n in s if re.fullmatch(r"(__PI32V2Thunk_)?__\w*?(df|di)[0-9]?\w*", n))
+    if soft: sys.exit("build: software doubles or 64-bit helpers linked (find their callers with llvm-objdump -d): " + ", ".join(soft))
     # the image: each section that loads into XIP, at its load address
     img = bytearray()
     parts = []

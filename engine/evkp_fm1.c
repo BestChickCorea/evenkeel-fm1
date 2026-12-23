@@ -135,7 +135,7 @@ void evkp_fm1_clock(evkp_fm1* f, int st, uint32_t ms)
         if (f->clkBpm > 0.f && ms - f->clkLast > 500u) { f->clkBpm = 0.f; f->clkN = 0; hostSettings(f, &f->settings); }
         return;
     }
-    if (st == 0xFA) { f->clkTicks = 0; f->clkRun = 1; lock(f, 1); evkp_set_beat(&f->synth, 0.0); lock(f, 0); return; }
+    if (st == 0xFA) { f->clkTicks = 0; f->clkRun = 1; lock(f, 1); evkp_set_beat(&f->synth, 0, 0.f); lock(f, 0); return; }
     if (st == 0xFB) { f->clkRun = 1; return; }
     if (st == 0xFC) { f->clkRun = 0; return; }
     if (st != 0xF8) return;
@@ -154,8 +154,9 @@ void evkp_fm1_clock(evkp_fm1* f, int st, uint32_t ms)
     }
     if (f->clkRun) {                            /* the beat drawn towards the ticks' (a jump if far off) */
         ++f->clkTicks;
-        const double want = (double)f->clkTicks / 24.0, d = want - f->synth.beat;
-        evkp_set_beat(&f->synth, d > 1.0 || d < -1.0 ? want : f->synth.beat + d * 0.5);
+        const uint32_t wW = f->clkTicks / 24u; const float wF = (float)(f->clkTicks % 24u) / 24.f;
+        const float d = (float)(int32_t)(wW - f->synth.beatW) + (wF - f->synth.beatF);
+        if (d > 1.f || d < -1.f) evkp_set_beat(&f->synth, wW, wF); else evkp_beat_add(&f->synth, d * 0.5f);
     }
     lock(f, 0);
 }

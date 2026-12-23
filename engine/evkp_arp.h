@@ -45,7 +45,7 @@ typedef struct evkp_arp {
     uint32_t down[4];                                       /* (the mode off: the notes whose keys are down, a bit each) */
     int16_t pos; int8_t dir;
     int playing;                         /* the note sounding, -1 none */
-    double untilStep, untilOff;          /* samples */
+    int32_t untilStep, untilOff;         /* samples, in 256ths (0.9.28: no doubles in the audio path) */
     uint32_t rng;
     /* (0.9.25) */
     int8_t gen, chord, scale, key, change, length, root, playVel, last;
