@@ -46,6 +46,9 @@ sounds the page holds, for other tools.
   ([The Firmware Hub](https://thefirmwarehub.com/) has them).
 - Install cut off? Connect and install again: the FM-1 waits in update mode until it's done.
 - Won't start? Two failed starts in a row drop the FM-1 into its update mode by itself; install again from the page.
+- Keys held while switching on (0.9.28): **OCT−** goes straight to the chip's update mode (any installer, or the rescue
+  script, finds it there); **OCT+** starts in safe mode (the settings' defaults, one core, the factory waves, Preset 1
+  A1; the saved settings kept unless one is changed). Both are read before any voice, setting or sound loads.
 - If no installer finds it, `fm1_rescue_evenkeel.py` (in the zip, and `firmware/bsp/tools/`) puts M-VAVE's stock
   firmware back through the chip's own update mode (its mask-ROM UBOOT):
   ```
@@ -153,6 +156,28 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 ```
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
+
+## 0.9.28: by the community's best practices (23 Dec 2026)
+Checked against the FM-1 firmware best practices (19 rules and a release checklist) and brought in line:
+- **No doubles or 64-bit maths in the firmware** (rules 9, 10): PLAY's step timing in samples (256ths), the matrix's
+  beat as whole beats and a fraction with each division a whole-number ratio, a voice's micro tuning in whole numbers
+  (the same values for all 8.4 million inputs). `build.py` now stops if a software-double or 64-bit helper is linked
+  (0.9.27 had 24). The app is 2.8 KB smaller than 0.9.27.
+- **M-VAVE's full screen set-up** (rule 6): porch, gate, VCOM, voltages, frame rate, power and gamma, in M-VAVE's order
+  (FM1 Open's `display_setup[]`, as the fm1-dev wiki and fm1-base send it), and the display on after the first clear.
+  The newer FM-1s' panels show washed-out colours or no reds without it. Evenkeel has always run the panel at M-VAVE's
+  12 MHz, the speed the rule's "safe" setting would fall back to, so no setting is needed. The update loader keeps its
+  short set-up (its screen shows only progress).
+- **A rescue key and safe mode** (rule 15): OCT- held at power-on, the chip's update mode; OCT+ held, safe mode.
+- **Release notes** give the compiler, the source commit and what was and wasn't tried on a real FM-1
+  (`dist/<tag>/NOTES.md`, added to the release by the workflow).
+- Kept as it is: the package identity `FM-1_7073`. Installers recognise a firmware by it (no registry; our page and
+  loader resume a cut-off install by it), so it stays fixed rather than counting up; our page compares versions.
+- Not this project's shape: rules 1 and 3 (start from fm1-base, hardware through `plat.h`). Evenkeel predates them; its
+  board layer is felucca-bsp's (MPL-2.0), and the same engine runs in the simulator and the browser emulator.
+- Checked: the gold renders (576 exact), PLAY's generators, the settings, the matrix and panel tests, `test_mcp.mjs`,
+  `test_install.mjs`, the page's Edit tab against the simulated FM-1, the emulator (a tempo LFO on the eighths). The
+  screen set-up and the power-on keys run only on an FM-1.
 
 ## 0.9.27: a mod matrix and step lanes in each voice; MIDI clock (20 Dec 2026)
 - **Mod matrix** (desktop Evenkeel's, smaller): 4 routes from a source (the LFOs and EGs, velocity, key, the wheels,

@@ -303,25 +303,46 @@ extern void isr_timer5(void);
 /* ---------------------------------------------------------------- the screen (ST7789 240 x 240) */
 static void lcd_cmd(uint8_t c, const uint8_t* d, uint32_t n)
 {
-    static uint8_t buf[4];
+    static uint8_t buf[16];                     /* (the DMA reads RAM: the data copied out of flash) */
     fm1_lcd_send_cmd(c); fm1_lcd_wait(); fm1_lcd_deselect();
     if (!n) return;
     for (uint32_t i = 0; i < n; ++i) buf[i] = d[i];
     fm1_lcd_send_data(buf, n); fm1_lcd_wait(); fm1_lcd_deselect();
 }
+/* (0.9.28) M-VAVE's own panel set-up, in M-VAVE's order (FM1 Open app/board/lcd.inc display_setup[], as the fm1-dev
+   wiki's Display page and fm1-base's lcd_panel send it): the newer FM-1s' panels show washed-out colours, no reds or
+   nothing with only the short set-up (reset, 3A, 36, 21), the first FM-1s look the same with it. At M-VAVE's 12 MHz
+   (baud 4), which Evenkeel has always used. The update loader keeps its short set-up (its screen is only progress). */
+static const uint8_t kLcdGamma[14] = {0xD0, 0x0D, 0x14, 0x0B, 0x0B, 0x07, 0x3A, 0x44, 0x50, 0x08, 0x13, 0x13, 0x2D, 0x32};
+static const struct { uint8_t cmd, n; uint8_t d[5]; } kLcdSetup[] = {
+    {0xB2, 5, {0x0C, 0x0C, 0x0C, 0x00, 0x33}},  /* porch */
+    {0xB7, 1, {0x56}},                          /* gate control */
+    {0xBB, 1, {0x18}},                          /* VCOM */
+    {0xC0, 1, {0x2C}},                          /* LCM control */
+    {0xC2, 1, {0x01}},                          /* VDV/VRH enable */
+    {0xC3, 1, {0x1F}},                          /* VRH */
+    {0xC4, 1, {0x20}},                          /* VDV */
+    {0xC6, 1, {0x0F}},                          /* frame rate, 60 Hz */
+    {0xD0, 2, {0xA6, 0xA1}},                    /* power control 1 */
+};
 static void lcd_init(void)
 {
-    static const uint8_t colmod = 0x55, madctl = 0x00;
+    static const uint8_t colmod = 0x55, madctl = 0x00, oneLine = 0x00, bright = 0xFF;
     fm1_lcd_hw_init();
+    fm1_lcd_baud(4);                            /* (12 MHz) */
     fm1_delay_ms(50);
-    lcd_cmd(0x01, 0, 0); fm1_delay_ms(150);  /* SWRESET */
-    lcd_cmd(0x11, 0, 0); fm1_delay_ms(120);  /* SLPOUT */
-    lcd_cmd(0x3A, &colmod, 1);               /* RGB565 */
-    lcd_cmd(0x36, &madctl, 1);
-    lcd_cmd(0x21, 0, 0);                     /* INVON (IPS) */
-    lcd_cmd(0x13, 0, 0);
-    lcd_cmd(0x29, 0, 0);                     /* DISPON */
-    fm1_lcd_baud(4);
+    lcd_cmd(0x01, 0, 0); fm1_delay_ms(150);     /* SWRESET */
+    lcd_cmd(0x28, 0, 0); fm1_delay_ms(100);     /* DISPOFF */
+    lcd_cmd(0x11, 0, 0); fm1_delay_ms(120);     /* SLPOUT */
+    for (uint32_t i = 0; i < sizeof kLcdSetup / sizeof kLcdSetup[0]; ++i) lcd_cmd(kLcdSetup[i].cmd, kLcdSetup[i].d, kLcdSetup[i].n);
+    lcd_cmd(0xE0, kLcdGamma, 14);               /* gamma, positive */
+    lcd_cmd(0xE1, kLcdGamma, 14);               /* and negative */
+    lcd_cmd(0x36, &madctl, 1);                  /* top-left origin, RGB */
+    lcd_cmd(0x3A, &colmod, 1);                  /* RGB565 */
+    lcd_cmd(0xE7, &oneLine, 1);                 /* one data line */
+    lcd_cmd(0x51, &bright, 1);                  /* brightness, full */
+    lcd_cmd(0x21, 0, 0);                        /* INVON (IPS) */
+    lcd_cmd(0x13, 0, 0);                        /* normal display */
 }
 static void lcd_window(uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 {
@@ -963,7 +984,19 @@ static void app_main(void)
     fm1_audio_init(abuf, HALF_FRAMES * 2u, isr_alnk0, 3);
     lcd_init();
     lcd_fill(0, 0, 240, 240, 0x0841);
+    lcd_cmd(0x29, 0, 0);                        /* DISPON, after the clear (M-VAVE's order) */
     fm1_lcd_backlight(1);
+
+    /* (0.9.28) keys held at power-on, read before any voice, setting or sound loads (so none of them can stop it; the
+       fm1-dev wiki's key-held rescue, OCT- as SLOOP, ORBIT and Dinghy have it):
+       OCT-: the chip's update mode (its mask-ROM UBOOT), where any installer or the rescue script finds the FM-1;
+       OCT+: a safe start: the settings' defaults (the saved ones kept, unless one is changed), one core, the factory
+       wave ROM, Preset 1 A1. Power off to leave it */
+    fm1_input_init();
+    for (uint32_t i = 0; i < 11u * 10u; ++i) { fm1_input_tick(); fm1_delay_us(300); }
+    const uint32_t held = fm1_in.buttons;
+    if (held & (1u << FM1_BTN_OCT_DOWN)) { bootguard.pending = 0; bootguard.failed = 0; fm1_enter_uboot(); }
+    const int safe = (held & (1u << FM1_BTN_OCT_UP)) != 0;
 
     images[0] = internal;
     images[1] = (uint8_t*)SOUND(evk_sound.p1);
@@ -972,10 +1005,10 @@ static void app_main(void)
     fm1.noteOut = keys_send;               /* (0.9.24) */
     evkp_fm1_init(&fm1, 24000000.f / 544.f, SOUND(evk_sound.rom), evk_sound.romSplit, images, sizes, draw_px);
     evkp_set_rom_tail(&fm1.synth, 0, evk_sound.romSplit);
-    const int kept = load_state();
+    const int kept = safe ? 0 : load_state();
     tail_ok = (uint8_t)tail_check();
     if (tail_ok && evk_sound.tailLen) evkp_set_rom_tail(&fm1.synth, (const uint8_t*)FM1_XIP(TAIL_AT), evk_sound.romSplit);
-    else if (flash_ok && swap_valid((const uint8_t*)FM1_XIP(TAIL_AT), head_crc())) {
+    else if (!safe && flash_ok && swap_valid((const uint8_t*)FM1_XIP(TAIL_AT), head_crc())) {
         /* (0.9.19) a swapped wave ROM in the tail's flash */
         const uint8_t* t = (const uint8_t*)FM1_XIP(TAIL_AT);
         const uint32_t names = (uint32_t)(t[20] | t[21] << 8);
@@ -984,14 +1017,16 @@ static void app_main(void)
         fm1.ui.h.waveNames = names ? (const char*)(t + 32) : 0;
         page_swapped = 1; tail_ok = 1;
     }
-    evkp_fm1_start(&fm1, kept ? (fm1.ui.set.lastMem % 3u) * 64 + (fm1.ui.set.lastK & 63u) : 64);
+    evkp_fm1_start(&fm1, kept ? (fm1.ui.set.lastMem % 3u) * 64 + (fm1.ui.set.lastK & 63u) : 64);   /* (64: Preset 1 A1) */
     /* the second core: at power-on, before the audio and the timers (the start that works) */
     fm1_cpu1_bar_build(0x00080000u);                /* a new build may try two cores again after a bar */
-    two_cores = fm1_cpu1_start() == 0;
+    two_cores = !safe && fm1_cpu1_start() == 0;
     if (!tail_ok) evkp_ui_message(&fm1.ui, "Sounds not all here", "open the Evenkeel page", 6000);
+    if (safe) evkp_ui_message(&fm1.ui, "Safe mode", "power off to leave", 8000);
     quick_start();
 
     fm1_input_init();
+    fm1_in.buttons = held; fm1_in.pressed = fm1_in.released = 0;   /* (a key still held from power-on: no press) */
     fm1_adc_init();
     usb_start();
     uart_midi_init();                         /* (before TIMER5: PORTH read-modify-write) */

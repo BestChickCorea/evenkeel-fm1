@@ -1,5 +1,7 @@
 # Publishes a GitHub Release when a version tag (v0.9.12, ...) is pushed: the files in dist/<tag>/ are attached.
-# The firmware needs JieLi's toolchain, so it's built and tested off GitHub and the release files are committed.
+# The firmware is built and tested off GitHub (the open pi32v2-llvm toolchain, the simulated FM-1, the emulator) and the
+# release files are committed; dist/<tag>/NOTES.md (0.9.28 on) gives the compiler, the source commit and what was and
+# wasn't tried on a real FM-1, and goes into the release's notes.
 name: Release
 on:
   push:
@@ -34,8 +36,10 @@ jobs:
           and choose Install (see [tools/fm1-mcp](https://github.com/${{ github.repository }}/tree/main/tools/fm1-mcp)).
           Going back to stock, backups and the rescue script: see [Installing](https://github.com/${{ github.repository }}#installing).
           EOF
+          if [ -f "$dir/NOTES.md" ]; then { echo; cat "$dir/NOTES.md"; } >> notes.md; fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$dir"/* --clobber
+            gh release edit "$TAG" --notes-file notes.md
           else
             gh release create "$TAG" "$dir"/* --target "$GITHUB_SHA" --title "Evenkeel FM1 ${TAG#v}" --notes-file notes.md
           fi

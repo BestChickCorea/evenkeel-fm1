@@ -64,7 +64,7 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 18px;
 <body>
 <div class="wrap">
 
-<span class="chip">EVENKEEL FM1 0.9.27</span>
+<span class="chip">EVENKEEL FM1 0.9.28</span>
 <h1>Quick start and guide</h1>
 <p class="lede">Evenkeel FM1 turns the M-VAVE FM-1 into a six-operator FM and sample synth: voices of up to four elements,
 sixteen-part multis, effects, model synths, filter and mix pages and a hold, all on the FM-1's own keys, knobs and
@@ -502,6 +502,9 @@ in the FM-1 and start a chat. Other assistants that speak MCP can run it too (se
 <tr><td>No FM-1 found</td><td>Use Chrome or Edge, allow MIDI, use a data cable straight into the computer (no hub), and close anything else using the FM-1 (a DAW, another tab). If GLO, USB port is on Keyboard, set it back to Computer (or power on with the computer plugged in).</td></tr>
 <tr><td>The install stopped</td><td>Connect and install again: the FM-1 waits in its update mode until it's done.</td></tr>
 <tr><td>It won't start</td><td>After two failed starts in a row it goes into its update mode by itself. Install again from the installer page.</td></tr>
+<tr><td>It starts but misbehaves</td><td>Hold <span class="btn">OCT+</span> while switching on: <b>safe mode</b> starts with the settings' defaults, one processor core, the factory waves and Preset 1 A1 (your saved settings stay as they were unless you change one). Switch off to leave it. (0.9.28)</td></tr>
+<tr><td>Nothing else works</td><td>Hold <span class="btn">OCT−</span> while switching on: the FM-1 goes straight into the chip's own update mode (a dark screen), where the installer page, any other installer or the rescue script finds it. (0.9.28)</td></tr>
+<tr><td>Washed-out colours, no reds</td><td>Newer FM-1s' screens need M-VAVE's full screen set-up, which Evenkeel sends from 0.9.28: install 0.9.28 or later.</td></tr>
 <tr><td>"Flash locked"</td><td>Evenkeel couldn't confirm the FM-1's flash chip, so it stores nothing. Install again; if it persists, go back to stock (below) and report it.</td></tr>
 <tr><td>"USB: not a MIDI device" with a USB keyboard</td><td>The hub was found before the keyboard was ready: unplug the keyboard from the hub and plug it back in, and wait for "USB keyboard here". Use the hub's first port: big hubs (7 or 10 ports, card readers) are often a hub inside a hub, which the FM-1 can't reach. The TRS jack is the sure way in.</td></tr>
 <tr><td>Notes cut off in big chords</td><td>The 16 + 16 element voices are shared; voices with fewer elements leave more notes. GLO, Effects quality <i>Auto</i> also helps.</td></tr>

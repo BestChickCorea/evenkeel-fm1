@@ -17,7 +17,7 @@ import { REFERENCE, hintFor } from './reference.mjs';
 import * as MX from '../../web/installer/mxpresets.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
-const VERSION = '0.9.27';
+const VERSION = '0.9.28';
 const SLOT = k => `${'ABCD'[k >> 4]}${(k & 15) + 1}`;
 const BANKS = ['internal', 'preset1', 'preset2'];
 /* the voice's and the multi's names, kept beside the panel's settings */
