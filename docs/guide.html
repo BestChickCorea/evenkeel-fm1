@@ -64,7 +64,7 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 18px;
 <body>
 <div class="wrap">
 
-<span class="chip">EVENKEEL FM1 0.9.28</span>
+<span class="chip">EVENKEEL FM1 0.9.29</span>
 <h1>Quick start and guide</h1>
 <p class="lede">Evenkeel FM1 turns the M-VAVE FM-1 into a six-operator FM and sample synth: voices of up to four elements,
 sixteen-part multis, effects, model synths, filter and mix pages and a hold, all on the FM-1's own keys, knobs and
@@ -416,6 +416,9 @@ knob by dragging up or down, or with the mouse wheel. <b>Connect MIDI keyboard</
 <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>PRESETS</td></tr>
 <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td>ALGORITHM</td></tr>
 </table></div>
+<p>Under the panel (0.9.29), the installer page's <b>Edit</b>, <b>Library</b> and <b>Sequencer</b> work on the emulator just
+as they do on an FM-1: edit its voice on one screen, put voices from SY77 disks or DX7 files into its memory, play a song
+through it. Its knobs and the page follow each other.</p>
 <p>The emulator's <b>Back up</b> and <b>Restore</b> use the same files as the installer page, so a voice made in the
 browser goes onto the FM-1, and the other way round.</p>
 
@@ -455,10 +458,20 @@ browser goes onto the FM-1, and the other way round.</p>
     Nothing changes on the FM-1 until <b>Send changes to the FM-1</b>. Back up first.</li>
   <li>DX7 and four-operator voices become one FM element each: the algorithm as their chart draws it, the envelopes,
     levels, frequencies, pitch EG and LFO converted. Close to the original, not exact.</li>
-  <li><b>Edit</b>: <b>Edit the voice playing</b> shows every setting of the voice the FM-1 plays: the voice, each element,
-    the algorithm, the six operators side by side, pitch EG, LFO, filters. Each change plays as you make it; <b>Store</b>
-    keeps it in an Internal slot. The effects and a drum set's 61 keys are there too (0.9.23). The <b>Multi</b> tab edits
-    the multi: its name, effects and 16 parts, stored to an Internal multi.</li>
+  <li><b>Edit</b> (0.9.29: on one screen): the voice the FM-1 plays, with every change heard as you make it.
+    <ul>
+      <li><b>Six main controls</b> along the top: Volume, Brightness, Resonance, Attack, Release and Reverb mix. Each one
+        moves every element together, so a quick change is one slider.</li>
+      <li><b>The picture</b> shows how the voice is made: its elements, each FM element's six operators wired by its
+        algorithm (the ones you hear are filled), the filters, the LFO and pitch envelope, the effects. Click a part to edit it beside the
+        picture. Each setting has a sentence saying what it does (<b>Explanations</b> turns them off).</li>
+      <li>Envelopes are shapes: drag a point sideways for its time, up and down for its level, or use the arrow keys.</li>
+      <li><b>Undo</b> and <b>Redo</b> (one drag is one step), <b>↺</b> or a double-click puts a setting back as loaded,
+        and <b>Compare</b> plays the voice as it was loaded, then your edits again.</li>
+      <li><b>All controls</b> shows every setting at once; <b>⚙</b> has the FM-1's own settings (GLO, PLAY, the global
+        effects). Turning the FM-1's knobs shows up on the page, too.</li>
+      <li><b>Store</b> keeps it in an Internal slot. <b>Multi</b> edits the multi: its name, effects and 16 parts.</li>
+    </ul></li>
 </ul>
 
 <h2 id="sequencer"><span class="k" style="background:var(--amb)"></span>Sequencer (on the installer page)</h2>

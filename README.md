@@ -20,12 +20,12 @@ Free firmware that you install from a web page, with no tools to download. Try i
 <td width="33%" valign="top" align="center">
 <a href="https://bestchickcorea.github.io/evenkeel-fm1/"><img src="docs/img/installer.png" alt="The installer page"></a><br>
 <h3><a href="https://bestchickcorea.github.io/evenkeel-fm1/">The installer</a></h3>
-Plug in the FM-1 and click <b>Connect</b>, then <b>Install</b>. It takes about a minute. The same page also has a librarian, a voice editor, a sequencer and your own waves.
+Plug in the FM-1 and click <b>Connect</b>, then <b>Install</b>. It takes about a minute. The same page also has a librarian, a one-screen voice editor that explains every setting, a sequencer and your own waves.
 </td>
 <td width="33%" valign="top" align="center">
 <a href="https://bestchickcorea.github.io/evenkeel-fm1/emulator.html"><img src="docs/img/emulator.png" alt="The emulator"></a><br>
 <h3><a href="https://bestchickcorea.github.io/evenkeel-fm1/emulator.html">The emulator</a></h3>
-The whole FM-1 panel with the real firmware. Turn the knobs, open every page and hear every voice, with no FM-1 needed.
+The whole FM-1 panel with the real firmware. Turn the knobs, open every page and hear every voice, with no FM-1 needed. The installer page's editor, librarian and sequencer work on it too.
 </td>
 <td width="33%" valign="top" align="center">
 <a href="https://bestchickcorea.github.io/evenkeel-fm1/guide.html"><img src="docs/img/guide.png" alt="The quick start and guide"></a><br>
@@ -132,7 +132,7 @@ sounds the page holds, for other tools.
 - "Flash locked" on the page: Evenkeel couldn't confirm the FM-1's flash chip, so it stores nothing until it can.
   Install again, or go back to stock with the rescue script.
 
-Status: 0.9.28 (23 Dec 2026). What changed in each version is listed below, newest first.
+Status: 0.9.29 (24 Dec 2026). What changed in each version is listed below, newest first.
 
 ## Claude (or another assistant) at the FM-1's knobs
 
@@ -224,6 +224,25 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 ```
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
+
+## 0.9.29: a one-screen editor that explains itself; the tools on the emulator (24 Dec 2026)
+- **Edit, on one screen.** The installer page's Edit tab opens a workspace that fits the window (1440×800 with no
+  scrolling; it stacks on a phone):
+  - a top bar with the voice, Play, Undo/Redo, Compare and Store;
+  - six main controls (Volume, Brightness, Resonance, Attack, Release, Reverb mix) that move every element together;
+  - a picture of how the voice is made that is also the menu: elements, each FM element's operators wired by its
+    algorithm, filters, LFO, pitch envelope, effects, the mod matrix;
+  - one editor for the part picked, with a plain sentence under every setting;
+  - envelopes you drag, ↺ and double-click to go back to the loaded value, one undo step a drag;
+  - All controls (every setting at once) and ⚙ for the FM-1's own settings.
+
+  The settings come from the panel's own code (the assistant's dictionary, `tools/fm1-mcp/dictcore.mjs`), so names,
+  ranges and units are the firmware's. Turning the FM-1's knobs shows up on the page.
+- **The emulator gets the tools.** Under its panel, the installer page's Edit, Library and Sequencer work on the
+  emulator as on an FM-1. They're answered by the firmware's own code: the update framing, the page's transfers, and
+  the editor commands, now in `firmware/evk_edit.c`.
+- The firmware is 0.9.28's with the new version number (one byte differs). The sounds are the same: no need to send
+  them again.
 
 ## 0.9.28: by the community's best practices (23 Dec 2026)
 Checked against the FM-1 firmware best practices (19 rules and a release checklist) and brought in line:

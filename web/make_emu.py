@@ -8,7 +8,7 @@ tpl, wasm, rom, p1, p2, out = sys.argv[1:7]
 tools = sys.argv[7] if len(sys.argv) > 7 else None
 b = lambda f, n=None: base64.b64encode(open(f, 'rb').read()[:n]).decode()
 s = open(tpl, encoding='utf-8').read()
-version = os.environ.get('EVK_VERSION', '0,9,28').replace(',', '.')
+version = os.environ.get('EVK_VERSION', '0,9,29').replace(',', '.')
 build = 'Firmware rebuilt ' + datetime.date.today().strftime('%-d %b %Y') + f' ({version}).'
 for k, v in (('@WASM@', b(wasm)), ('@ROM@', b(rom)), ('@P1@', b(p1, 0xFE00)), ('@P2@', b(p2, 0xFE00)), ('@BUILD@', build), ('@TOOLS@', b(tools) if tools else '')):
     assert k in s, k
