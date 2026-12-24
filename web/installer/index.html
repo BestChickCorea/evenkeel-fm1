@@ -279,7 +279,23 @@ html.eaopen, html.eaopen body { overflow: hidden; }
   .epic-g { height: auto; max-height: none; }
 }
 @media (prefers-reduced-motion: reduce) { .edapp * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+/* (0.9.29) inside the emulator page: only the tools, no installer */
+html.embed header, html.embed nav.tabs, html.embed footer, html.embed #install, html.embed #waves, html.embed #eaBack, html.embed #eaConnect { display: none !important; }
+html.embed .wrap { padding-top: 12px; }
 </style>
+<script>
+/* (0.9.29) the copy inside the emulator page (make_site.py --embed): its tools talk to the emulator as to an FM-1,
+   through a MIDI port the page above passes on (web/emu.html) */
+const EMBED = @EMBED@;
+if (EMBED) {
+  document.documentElement.classList.add('embed');
+  const inp = { name: 'Evenkeel FM1 emulator', state: 'connected', onmidimessage: null };
+  const out = { name: 'Evenkeel FM1 emulator', state: 'connected',
+    send: (a, t) => parent.postMessage({ evk: 'out', bytes: Array.from(a), after: t ? Math.max(0, t - performance.now()) : 0 }, '*') };
+  addEventListener('message', e => { const d = e.data; if (e.source === parent && d && d.evk === 'in' && inp.onmidimessage) inp.onmidimessage({ data: Uint8Array.from(d.bytes), timeStamp: performance.now() }); });
+  navigator.requestMIDIAccess = async () => ({ inputs: new Map([['emu', inp]]), outputs: new Map([['emu', out]]), onstatechange: null, sysexEnabled: true });
+}
+</script>
 </head>
 <body>
 <div class="wrap">
@@ -1682,6 +1698,17 @@ $('sqChainGo').onclick = () => {
 window.addEventListener('resize', () => sqDraw());
 
 buttons();
+
+/* (0.9.29) inside the emulator page: its tabs choose ours; connected once the emulator is on */
+if (EMBED) {
+  showTab('edit');
+  addEventListener('message', e => {
+    const d = e.data; if (e.source !== parent || !d) return;
+    if (d.evk === 'tab' && ['library', 'edit', 'seq'].includes(d.tab)) showTab(d.tab);
+    if (d.evk === 'ready' && !dev && !busy) $('connect').click();
+  });
+  parent.postMessage({ evk: 'loaded' }, '*');
+}
 </script>
 </body>
 </html>

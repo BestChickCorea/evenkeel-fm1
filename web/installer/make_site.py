@@ -2,10 +2,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-Evenkeel-FM1-JieLi-SDK-exception
 """The Evenkeel page: web/installer/index.html with fm1link.js, the package and the sounds inside it, and (0.9.19) the
 wave ROM whole and wavrom.js, for swapping the wave ROM for your own WAV files.
-  make_site.py PACKAGE.fwsc sound-tail.bin VERSION OUT.html ROM.ekpr"""
+  make_site.py PACKAGE.fwsc sound-tail.bin VERSION OUT.html ROM.ekpr [--embed]
+(0.9.29) --embed: the copy the emulator page holds: its Library, Edit and Sequencer, talking to the emulator; without
+the package, the sounds and the wave ROM (Install, the sounds and Your waves need a real FM-1)."""
 import base64, hashlib, json, re, sys
 from pathlib import Path
 here = Path(__file__).resolve().parent
+embed = '--embed' in sys.argv
+sys.argv = [a for a in sys.argv if a != '--embed']
 pkg, tail, version, out, rom = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4]), Path(sys.argv[5])
 raw = pkg.read_bytes()
 product = "".join(chr((raw[i * 0x30 + 0x2F] - i - 1) & 0xFF) for i in range(20) if raw[i * 0x30 + 0x2F] != 0x7D)
@@ -43,8 +47,9 @@ def strings(name):
 names = strings("kWaves") + strings("kCard")
 assert len(names) == 124, len(names)
 s = (here / "index.html").read_text()
-for k, v in (("@LINK@", link), ("@PKG@", base64.b64encode(raw).decode()), ("@TAIL@", base64.b64encode(tail.read_bytes()).decode()),
-             ("@VERSION@", version), ("@WAVROM@", wavrom), ("@ROM@", base64.b64encode(rom.read_bytes()).decode()),
+b64 = lambda b: "" if embed else base64.b64encode(b).decode()
+for k, v in (("@LINK@", link), ("@PKG@", b64(raw)), ("@TAIL@", b64(tail.read_bytes())), ("@EMBED@", "true" if embed else "false"),
+             ("@VERSION@", version), ("@WAVROM@", wavrom), ("@ROM@", b64(rom.read_bytes())),
              ("@NAMES@", json.dumps(names)), ("@LIBRARY@", library), ("@SEQUENCER@", sequencer), ("@MXPRESETS@", mxpresets), ("@DICTCORE@", dictcore), ("@DESCRIPTIONS@", descriptions), ("@EDITAPP@", editapp), ("@PRODUCT@", product), ("@SHA@", hashlib.sha256(raw).hexdigest())):
     assert k in s, k
     s = s.replace(k, v)

@@ -478,7 +478,7 @@ function eaPinnedDefs(r) {
 function eaPinned(into) {
   for (const d of eaPinnedDefs(ed.rec)) {
     const box = el('div', 'epin1'), id = 'ep' + d.key, h = el('div', 'ectl-h'), lab = el('label', '', d.name), val = el('output', 'epin-v', '');
-    lab.htmlFor = id; val.setAttribute('for', id); h.append(lab); box.append(h);
+    lab.htmlFor = id; val.setAttribute('for', id); h.append(lab); box.append(h); box.dataset.key = 'pin.' + d.key;
     if (!d.targets.length) { box.append(el('div', 'ectl-d', d.none || '')); box.classList.add('off'); into.append(box); continue; }
     const f = d.targets[0].it, inv = v => (d.inv ? f.max + f.min - v : v);
     const mean = () => Math.round(d.targets.reduce((a, t) => a + t.it.value, 0) / d.targets.length);
@@ -559,7 +559,7 @@ function eaButtons() {
   b('eaView').textContent = EA.view === 'main' ? 'All controls' : 'Main view'; b('eaView').setAttribute('aria-pressed', String(EA.view === 'all'));
   b('eaExplain').setAttribute('aria-pressed', String(EA.explain)); b('eaExplain').textContent = EA.explain ? 'Explanations: on' : 'Explanations: off';
   const st = $('eaStatus');
-  st.textContent = dev ? (evk ? `${dev.name || 'FM-1'} · Evenkeel ${evk.version}` : `${dev.name || 'FM-1'} (not running Evenkeel)`) : 'No FM-1 connected';
+  st.textContent = dev ? (EMBED ? `The emulator · Evenkeel ${evk ? evk.version : ''}` : evk ? `${dev.name || 'FM-1'} · Evenkeel ${evk.version}` : `${dev.name || 'FM-1'} (not running Evenkeel)`) : EMBED ? 'The emulator is off' : 'No FM-1 connected';
   $('eaDot').className = 'dot' + (dev && evk ? ' on' : '');
   $('eaConnect').hidden = !!dev;
   $('eaVoiceTab').setAttribute('aria-pressed', String(!EA.multi)); $('eaMultiTab').setAttribute('aria-pressed', String(EA.multi));
@@ -576,7 +576,7 @@ function eaRender() {
   const pins = $('eaPins'), pic = $('eaPic'), edt = $('eaEditor'), all = $('eaAll');
   pins.replaceChildren(); pic.replaceChildren(); edt.replaceChildren(); all.replaceChildren();
   if (!ed.rec || !EA.D) {
-    pic.append(el('div', 'eempty', !dev ? 'Connect the FM-1 (the Connect button above) to edit the voice it plays. Its changes play as you make them, like turning its knobs.'
+    pic.append(el('div', 'eempty', !dev ? (EMBED ? 'Turn the emulator on (click its screen above) to edit the voice it plays. Your changes play as you make them, and turning its knobs shows up here.' : 'Connect the FM-1 (the Connect button above) to edit the voice it plays. Its changes play as you make them, like turning its knobs.')
       : !evk ? 'This FM-1 isn\'t running Evenkeel FM1: install it from the Install tab first.' : !ok22() ? `The FM-1 runs Evenkeel ${evk.version}: the editor needs 0.9.22 or later (Install tab).` : 'Reading the voice the FM-1 plays…'));
     return;
   }
@@ -606,7 +606,7 @@ function eaRender() {
     all.append(grid);
   }
   if ($('eaEditor')) $('eaEditor').scrollTop = edScroll;
-  if (focusKey) { const f = app.querySelector(`[data-key="${CSS.escape(focusKey)}"]`); if (f) { const t = f.matches('g,button,input,select') ? f : f.querySelector(focusTag === 'SELECT' ? 'select' : 'input[type=range],select,button,input'); if (t) t.focus({ preventScroll: true }); } }
+  if (focusKey) { const f = app.querySelector(`[data-key="${CSS.escape(focusKey)}"]`); if (f) { const t = f.matches('g,button,input,select') ? f : f.querySelector(focusTag === 'SELECT' ? 'select' : focusTag === 'BUTTON' ? 'button' : focusTag === 'INPUT' ? 'input' : 'input,select,button') || f.querySelector('input,select,button'); if (t) t.focus({ preventScroll: true }); } }
   eaSay(EA.note);
 }
 edRender = eaRender;
@@ -628,6 +628,7 @@ async function eaLoad1() {
     $('edPick').value = String(info.mem * 64 + info.k); $('edTo').value = String(info.mem === 0 ? info.k : 0);
   } catch (e) { eaSay(e.message); }
   EA.loading = false;
+  edButtons();                                    /* (Store needs a voice read) */
   eaRender();
 }
 edGet = eaLoad;
