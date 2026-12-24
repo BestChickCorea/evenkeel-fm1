@@ -28,6 +28,13 @@ sequencer = "const SEQ = (() => {\n" + re.sub(r"^export ", "", seq_src, flags=re
 mx_src = (here / "mxpresets.js").read_text()
 mx_names = re.findall(r"^export (?:async )?(?:function|const|class) (\w+)", mx_src, flags=re.M)
 mxpresets = "const MX = (() => {\n" + re.sub(r"^export ", "", mx_src, flags=re.M) + "\nreturn { " + ", ".join(sorted(set(mx_names))) + " };\n})();"
+# (the one-screen editor) the FM-1's own settings list: tools/fm1-mcp's dictionary (dictcore.mjs and dict.wasm, built
+# from engine/evkp_ui.c by its build.sh), the descriptions, and the editor itself (editapp.js, inlined as it is)
+dc_src = (here.parent.parent / "tools" / "fm1-mcp" / "dictcore.mjs").read_text()
+dictcore = "const DICTCORE = (() => {\n" + re.sub(r"^export ", "", dc_src, flags=re.M) + "\nreturn { makeDictionary, MODE_ID };\n})();\nconst DICT_WASM = '" + base64.b64encode((here.parent.parent / "tools" / "fm1-mcp" / "dict.wasm").read_bytes()).decode() + "';"
+ds_src = (here / "descriptions.js").read_text()
+descriptions = "const { DESCRIBE, PART_TEXT } = (() => {\n" + re.sub(r"^export ", "", ds_src, flags=re.M) + "\nreturn { DESCRIBE: describe, PART_TEXT };\n})();"
+editapp = (here / "editapp.js").read_text()
 # the waves' names, as the FM-1 shows them (engine/evkp_ui.c kWaves, kCard)
 ui = (here.parent.parent / "engine" / "evkp_ui.c").read_text()
 def strings(name):
@@ -38,7 +45,7 @@ assert len(names) == 124, len(names)
 s = (here / "index.html").read_text()
 for k, v in (("@LINK@", link), ("@PKG@", base64.b64encode(raw).decode()), ("@TAIL@", base64.b64encode(tail.read_bytes()).decode()),
              ("@VERSION@", version), ("@WAVROM@", wavrom), ("@ROM@", base64.b64encode(rom.read_bytes()).decode()),
-             ("@NAMES@", json.dumps(names)), ("@LIBRARY@", library), ("@SEQUENCER@", sequencer), ("@MXPRESETS@", mxpresets), ("@PRODUCT@", product), ("@SHA@", hashlib.sha256(raw).hexdigest())):
+             ("@NAMES@", json.dumps(names)), ("@LIBRARY@", library), ("@SEQUENCER@", sequencer), ("@MXPRESETS@", mxpresets), ("@DICTCORE@", dictcore), ("@DESCRIPTIONS@", descriptions), ("@EDITAPP@", editapp), ("@PRODUCT@", product), ("@SHA@", hashlib.sha256(raw).hexdigest())):
     assert k in s, k
     s = s.replace(k, v)
 out.write_text(s)

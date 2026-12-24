@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later WITH LicenseRef-Evenkeel-FM1-JieLi-SDK-exception
+// Evenkeel FM1 - plain descriptions for the installer page's editor: what each part of a voice is, and what each
+// setting does and which way is which, for someone opening the editor for the first time. Matched by the FM-1 panel's
+// own page and setting names (the dictionary's), most specific first.
+
+/* each part of the picture: a sentence or two */
+export const PART_TEXT = {
+  voice: 'The voice as a whole: its name, how loud it is, how its notes glide (portamento), how far the pitch wheel bends, and which controllers (mod wheel, breath, aftertouch) do what.',
+  fm: 'An FM element: six operators (sine-like oscillators). The ones on the bottom row are the ones you hear; the ones above them bend their sound, which makes it brighter, more metallic or bell-like. The algorithm is how they are wired. Pick an operator to change it.',
+  op: 'One operator: its pitch (a ratio of the note you play, or a fixed frequency), how loud it is, and its envelope (how its level moves over a note). If it is heard (bottom row), it shapes the volume; if it bends another, it shapes the brightness.',
+  wave: 'A sample element: a recorded or drawn wave (a piano, strings, a drum, a single cycle) played at the note\'s pitch, with an envelope that shapes its volume over each note.',
+  element: 'This element\'s place in the voice: how loud it is against the others, its tuning against the others, which keys and how hard a touch play it, and where it sits left to right.',
+  filter: 'Two filters in a row that take away part of the sound: a low-pass keeps the lows (lower cutoff is darker), a high-pass keeps the highs (higher cutoff is thinner). Resonance adds a ringing edge at the cutoff. Each filter has its own envelope to move its cutoff over a note.',
+  lfo: 'A slow wobble for this element: it can move the pitch (vibrato), the volume (tremolo) or the filter (wah). Speed is how fast, the depths how much, the delay how long after a note starts before it comes in.',
+  pitch: 'How the pitch moves over each note: a little scoop up into the note, a fall at the end, or a big sweep. The levels are how far from the note (0 is the note itself), the rates how fast it gets there.',
+  effects: 'Effects on the whole voice: two modulation units (chorus, flanger, ensemble, tremolo) and two reverbs or delays. Balance is how much of the effect against the dry sound.',
+  matrix: 'The mod matrix (Evenkeel\'s own): up to four routes, each moving one setting from a source (a wheel, velocity, an LFO, a step lane on the beat). Tempo LFOs and step lanes follow PLAY\'s tempo, or MIDI clock.',
+  drum: 'A drum set: each of the 61 keys plays its own wave, with its own level, tuning and pan.',
+  settings: 'The FM-1\'s own settings, not this voice\'s: master volume, how touch is read, MIDI, PLAY (the arpeggiator and generators) and the effects shared by every voice.',
+};
+
+/* settings: [page pattern, name pattern, text] */
+const T = [
+  /* the voice */
+  [/^voice mode/i, /voice mode/i, 'How many elements this voice has and of which kind (FM or sample), or a drum set. Changing it rebuilds the elements: new ones come from the factory voices.'],
+  [/^main$/i, /^volume$/i, 'How loud this voice is.'],
+  [/^main$/i, /^wheel range$/i, 'How far the pitch wheel bends, in semitones (2 is a whole tone, 12 an octave).'],
+  [/^main$/i, /^time$/i, 'Portamento time: how long a note takes to glide to the next. 0 is no glide; higher glides slower.'],
+  [/pitch and volume/i, /portamento/i, 'Full time: every note glides from the last. Fingered: only notes played legato (overlapping) glide.'],
+  [/pitch and volume|tuning/i, /micro tuning/i, 'Which tuning the keys play: equal temperament, or a historical or custom scale.'],
+  [/pitch and volume|tuning/i, /random pitch/i, 'Each note a little out of tune, differently every time: a looser, more analog feel.'],
+  [/^pitch$/i, /note shift/i, 'The whole voice up or down, in semitones (12 is an octave).'],
+  [/^pitch$/i, /^detune$/i, 'The whole voice a little sharp or flat.'],
+  [/controllers/i, /by$/i, 'Which controller does this: a wheel, breath, foot, or a MIDI CC number.'],
+  [/controllers/i, /depth|lowest/i, 'How much that controller does at its fullest.'],
+  [/controllers|pitch/i, /aftertouch bend/i, 'Pressing harder on a held key bends the pitch, by this many semitones (minus: down).'],
+  /* an element */
+  [/^element$/i, /^level$/i, 'How loud this element is against the others in the voice.'],
+  [/^element$/i, /^detune$/i, 'This element a little sharp or flat against the others: a small amount thickens the sound.'],
+  [/^element$/i, /note shift/i, 'This element up or down in semitones against the others (12: an octave up for a brighter layer).'],
+  [/^element$/i, /lowest note|highest note/i, 'The keys this element plays on: set two elements to different ranges for a split.'],
+  [/^element$/i, /velocity/i, 'How hard a touch plays this element: give two elements different ranges to switch sounds with touch.'],
+  [/^element$/i, /pan/i, 'Where this element sits left to right (a pan memory: some move with the keys or touch).'],
+  [/^element$/i, /output/i, 'Which effect chain this element feeds (Output 1, Output 2, or both).'],
+  [/^element$/i, /micro tuning/i, 'Whether this element plays the voice\'s micro tuning or stays in equal temperament.'],
+  /* an FM operator */
+  [/algorithm/i, /^algorithm$/i, 'How the six operators are wired: which are heard and which bend which. The picture shows it.'],
+  [/algorithm/i, /input .* from/i, 'What this operator listens to: the operator before it, a memory, itself (feedback), or nothing.'],
+  [/algorithm/i, /input .* level/i, 'How strongly what it listens to bends it (feedback: grit, then noise).'],
+  [/algorithm/i, /stores to|accumulator/i, 'Where this operator\'s output goes inside the element (the wiring the algorithm set up).'],
+  [/oscillator/i, /^frequency$/i, 'Ratio: the operator follows the keys at a multiple of the note. Fixed: it stays at one frequency whatever key you play.'],
+  [/oscillator/i, /^coarse$/i, 'The ratio to the note (x1 the note, x2 an octave up, x3 an octave and a fifth), or the fixed frequency.'],
+  [/oscillator/i, /^fine$/i, 'Fine steps of the ratio or frequency: between whole ratios the sound gets clangorous, bell-like.'],
+  [/oscillator/i, /^detune$/i, 'A tiny pitch offset: two operators slightly apart beat slowly against each other.'],
+  [/oscillator/i, /^wave$/i, 'The operator\'s wave: 1 is a pure sine; the others add harmonics of their own.'],
+  [/oscillator/i, /phase sync|initial phase/i, 'Whether the wave starts at the same point on every note (a clean, repeatable attack).'],
+  [/output level/i, /^output level$/i, 'How loud this operator is. Heard operators: the volume; ones that bend others: the brightness.'],
+  [/output level/i, /correction/i, 'A level correction the FM-1 adds for this operator\'s wave.'],
+  [/output level|filter/i, /break point/i, 'Key scaling: the keys where the level (or cutoff) starts to change, low to high.'],
+  [/output level|filter/i, /^offset/i, 'Key scaling: how much louder or softer (or brighter) above and below its break point.'],
+  [/sensitivity/i, /^velocity$/i, 'How much a harder touch raises it (minus: harder is softer).'],
+  [/sensitivity/i, /rate velocity/i, 'Whether a harder touch also makes the envelope faster.'],
+  [/sensitivity/i, /amod/i, 'How much the LFO\'s tremolo moves this one.'],
+  [/sensitivity/i, /pmod/i, 'How much the LFO\'s vibrato moves this one.'],
+  [/sensitivity/i, /pitch eg/i, 'Whether the pitch envelope moves this operator.'],
+  /* envelopes */
+  [/envelope/i, /^rate|release$|^release \d|^eg rate|^release/i, 'A rate: how fast the envelope moves to its next level. Higher is faster (63 is instant).'],
+  [/envelope/i, /level/i, 'A level the envelope moves to (the height of that point in the picture).'],
+  [/envelope/i, /^delay$/i, 'How long after the key goes down before the envelope starts.'],
+  [/envelope/i, /loop point/i, 'Where the envelope holds while the key is down (or loops, for a repeating shape).'],
+  [/envelope/i, /rate scaling/i, 'Higher notes move faster through the envelope, as on a real piano.'],
+  [/envelope/i, /^mode$/i, 'Attack: each note starts from silence. Hold: it starts at full level.'],
+  [/pitch envelope/i, /range/i, 'How far the pitch envelope reaches at its fullest (8 octaves for sweeps, 1/2 octave for small scoops).'],
+  [/pitch envelope/i, /velocity/i, 'Whether a harder touch makes the pitch movement bigger.'],
+  /* a sample element */
+  [/source/i, /^source$/i, 'What this element plays: a wave from the ROM, a model synth, your own waves, or noise.'],
+  [/source/i, /^wave$/i, 'Which wave it plays.'],
+  [/source/i, /^frequency$/i, 'Normal: the wave follows the keys. Fixed: it plays one pitch on every key (good for drums and effects).'],
+  [/source/i, /fixed note/i, 'The pitch it plays when fixed.'],
+  [/source/i, /^fine$/i, 'Fine tuning, in small steps.'],
+  [/character/i, /drive/i, 'Saturation: from warm to gritty.'],
+  [/character/i, /crush/i, 'Fewer bits: a lo-fi, crunchy sound.'],
+  [/character/i, /fm hears/i, 'What an FM element hears when this one is its input.'],
+  /* filters */
+  [/filter/i, /^type$/i, 'Low-pass keeps the lows (a darker, warmer sound as the cutoff falls). High-pass keeps the highs (thinner). Thru: this filter does nothing.'],
+  [/filter/i, /^cutoff$/i, 'Where the filter starts: on a low-pass, lower is darker, higher is brighter.'],
+  [/filter/i, /moved by/i, 'What moves the cutoff over time: its own envelope, the LFO, or both.'],
+  [/filter/i, /^eg level/i, 'A level of the filter\'s envelope: how far it moves the cutoff up (plus) or down (minus) from where it\'s set.'],
+  [/filter/i, /^eg rate|^release \d/i, 'A rate of the filter\'s envelope: how fast it moves to its next level (higher is faster).'],
+  [/filter/i, /rate scaling/i, 'Higher notes move faster through the filter\'s envelope.'],
+  [/resonance/i, /^resonance$/i, 'A ringing, nasal edge at the cutoff; high values whistle.'],
+  [/resonance/i, /velocity/i, 'How much a harder touch opens the filters (brighter when you play harder).'],
+  [/resonance/i, /lfo sens/i, 'How much the LFO moves the filters (a wah).'],
+  /* the LFO */
+  [/^lfo$/i, /^speed/i, 'How fast the wobble goes.'],
+  [/^lfo$/i, /^delay$/i, 'How long after a note starts before the wobble comes in (a singer\'s vibrato comes in late).'],
+  [/^lfo$/i, /pitch depth/i, 'How much it moves the pitch: vibrato.'],
+  [/^lfo$/i, /amp depth/i, 'How much it moves the volume: tremolo.'],
+  [/^lfo$/i, /filter depth/i, 'How much it moves the filter: wah.'],
+  [/^lfo$/i, /^wave/i, 'The wobble\'s shape: smooth (triangle, sine), ramps (saw), on-off (square) or random steps (sample and hold).'],
+  [/^lfo$/i, /phase/i, 'Where in its cycle the wobble starts on each note.'],
+  [/^lfo$/i, /^mode$|^time$/i, 'How the second LFO comes in.'],
+  /* effects */
+  [/effects/i, /^mode$/i, 'How the four effect units are connected: two chains (Output 1 and 2), or the reverbs on one group.'],
+  [/effects/i, /stereo mix/i, 'Whether this effect chain\'s output is mixed to both sides.'],
+  [/effects/i, /^type/i, 'Which effect this unit is; 0 Through turns it off.'],
+  [/effects/i, /^balance/i, 'How much of the effect you hear against the dry sound: 0% dry, 100% all effect.'],
+  [/effects/i, /^level/i, 'The effect unit\'s output level.'],
+  [/effects/i, /reverb time/i, 'How long the reverb rings.'],
+  [/effects/i, /lpf/i, 'Darkens the reverb\'s tail: lower is darker.'],
+  [/effects/i, /hpf/i, 'Thins the effect\'s lows.'],
+  [/effects/i, /initial delay|delay/i, 'The time before the effect is heard, or between echoes.'],
+  [/effects/i, /mod frequency/i, 'How fast the chorus or flanger moves.'],
+  [/effects/i, /depth/i, 'How much the effect moves.'],
+  [/effects/i, /feedback/i, 'How much of the effect feeds back into itself: more repeats, a sharper flange.'],
+  /* the mod matrix */
+  [/mod route/i, /^source$/i, 'What moves the setting: a wheel, velocity, the keys, an LFO, a tempo LFO or a step lane.'],
+  [/mod route/i, /^destination$/i, 'What it moves: pitch, a level, the cutoff, resonance, pan, or an LFO\'s speed or depth.'],
+  [/mod route/i, /amount/i, 'How far it moves it: 100% is the destination\'s full reach (an octave of pitch, 24 dB of level); minus turns it round.'],
+  [/mod route/i, /^curve$/i, 'How the source\'s movement maps: straight, slow at first, fast at first, an S-shape, or in steps.'],
+  [/mod route/i, /^element$/i, 'Which element it moves (or every one).'],
+  [/mod route/i, /^operator$/i, 'Which operator it moves, in an FM element (or every one).'],
+  [/mod route/i, /^smooth$/i, 'Smooths the movement so jumps glide (up to 2 seconds).'],
+  [/tempo lfos/i, /rate/i, 'How often the tempo LFO repeats, in beats (1/4 a quarter note) at PLAY\'s tempo or MIDI clock.'],
+  [/tempo lfos/i, /shape/i, 'The tempo LFO\'s shape.'],
+  [/tempo lfos/i, /restart/i, 'Restart at each note (every note moves the same way), or stay on the beat.'],
+  [/lane/i, /^length$/i, 'How many steps the lane has before it repeats.'],
+  [/lane/i, /^rate$/i, 'How long each step lasts, in beats.'],
+  [/lane/i, /^glide$/i, 'Jump from step to step, or glide between them.'],
+  [/lane/i, /^step/i, 'This step\'s value, -100 to 100 (for pitch, 58 is a fifth up, 100 an octave).'],
+  /* drum keys */
+  [/drum/i, /.*/, 'This drum key\'s setting.'],
+];
+export function describe(page, name) {
+  for (const [p, n, t] of T) if (p.test(page || '') && n.test(name || '')) return t;
+  return '';
+}

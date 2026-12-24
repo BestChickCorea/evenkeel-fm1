@@ -10,7 +10,7 @@ const [out, icon] = process.argv.slice(2);
 rmSync(out, { recursive: true, force: true });
 const S = out + '/server/tools/fm1-mcp/', W = out + '/server/web/installer/';
 mkdirSync(S, { recursive: true }); mkdirSync(W, { recursive: true });
-for (const f of ['server.mjs', 'dict.mjs', 'dict.wasm', 'reference.mjs', 'names.json']) copyFileSync(here + f, S + f);
+for (const f of ['server.mjs', 'dict.mjs', 'dictcore.mjs', 'dict.wasm', 'reference.mjs', 'names.json']) copyFileSync(here + f, S + f);
 copyFileSync(here + '../../web/installer/fm1link.js', W + 'fm1link.js');
 copyFileSync(here + '../../web/installer/mxpresets.js', W + 'mxpresets.js');
 copyFileSync(icon, out + '/icon.png');

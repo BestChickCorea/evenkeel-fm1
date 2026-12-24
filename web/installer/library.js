@@ -862,6 +862,13 @@ export function elementOffsets(rec) {
   for (const t of lay) { out.push({ type: t, at }); at += t === 'F' ? 313 : 99; }
   return out;
 }
+/* (the one-screen editor's picture) an FM element's wiring: edges [from, to] (from bends to), feedback [from, to], and the
+   operators heard (carriers), operators numbered 1-6 */
+export function wiringOf(rec, at) {
+  const w = []; for (let i = 0; i < 6; i++) { const b = at + 39 * i; w.push([rec[b + 19] & 15, rec[b + 19] >> 4, rec[b + 20] & 3, (rec[b + 20] >> 2) & 3, (rec[b + 20] >> 4) & 1, rec[b + 21] & 7, (rec[b + 21] >> 3) & 7]); }
+  const a = analyseWiring(w), pairs = t => (t ? t.split(' ').map(x => x.split('>').map(Number)) : []);
+  return { edges: pairs(a.edges), fb: pairs(a.fb), carriers: a.carriers ? a.carriers.split(' ').map(Number) : [] };
+}
 export function wiringText(rec, at) {
   const w = []; for (let i = 0; i < 6; i++) { const b = at + 39 * i; w.push([rec[b + 19] & 15, rec[b + 19] >> 4, rec[b + 20] & 3, (rec[b + 20] >> 2) & 3, (rec[b + 20] >> 4) & 1, rec[b + 21] & 7, (rec[b + 21] >> 3) & 7]); }
   const a = analyseWiring(w);

@@ -177,6 +177,108 @@ button.rec.on { background: var(--red); color: var(--bg); box-shadow: none; }
 .lib .help { color: #c8ccd4; font-size: 14.5px; max-width: 60em; }
 .lib .notes { color: var(--amb); }
 .emptyPane { color: var(--mute); font-size: 14px; padding: 18px 4px; }
+/* ---- the one-screen editor (editapp.js): over the page while the Edit tab is open */
+html.eaopen, html.eaopen body { overflow: hidden; }
+.edapp { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); font-size: 14px; }
+.edapp[hidden] { display: none; }
+.edapp button, .edapp select { min-height: 44px; font: 600 13.5px system-ui, sans-serif; border-radius: 8px; padding: 0 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+.edapp button.main { background: var(--pur); color: var(--bg); border-color: var(--pur); }
+.edapp button.ghost { background: transparent; }
+.edapp button:disabled, .edapp select:disabled { opacity: .45; cursor: default; }
+.edapp :focus-visible { outline: 3px solid var(--amb); outline-offset: 2px; }
+.edapp button[aria-pressed="true"] { background: #2b2140; border-color: var(--pur); box-shadow: inset 0 -3px 0 var(--pur); }
+.ebar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line); background: #0b1016; }
+.ebar .grow { flex: 1; }
+.estat { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--mute); max-width: 15em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.estat .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); flex: none; }
+.estat .dot.on { background: var(--grn); }
+.eseg2 { display: inline-flex; } .eseg2 button:first-child { border-radius: 8px 0 0 8px; } .eseg2 button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+.egrp { display: inline-flex; gap: 6px; align-items: center; } .egrp[hidden] { display: none; }
+.egrp select { max-width: 13em; }
+.enote { min-height: 0; padding: 0 14px; font-size: 13px; color: var(--amb); }
+.enote:not(:empty) { padding: 4px 14px; }
+.epins { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.epins[hidden] { display: none; }
+.epin1 { background: var(--card); border-radius: 10px; padding: 6px 10px 6px; min-width: 0; }
+.epin1.off { opacity: .7; }
+.epin1 input[type=range] { width: 100%; }
+.epin1 .ectl-h label { font-size: 14px; }
+.epin-r { margin-left: auto; min-height: 30px !important; }
+.epin-v { display: block; font: 12.5px ui-monospace, monospace; color: #c8ccd4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ectl-h { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.ectl-h label { font-weight: 650; font-size: 13.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ectl-v { margin-left: auto; font: 12.5px ui-monospace, monospace; color: #c8ccd4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ectl-r { min-height: 44px; min-width: 44px; padding: 0 !important; background: transparent !important; border: 0 !important; color: var(--mute) !important; font-size: 16px !important; }
+.ectl-r:hover { color: var(--ink) !important; }
+.ectl-d { font-size: 12.5px; line-height: 1.35; color: var(--mute); margin: 2px 0 4px; }
+.emain { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); min-height: 0; }
+.emain[hidden], .eall[hidden], .emulti[hidden] { display: none; }
+.epic { min-height: 0; overflow: auto; padding: 8px 12px; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+.epic-h { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.ename-t { font: 700 22px Georgia, serif; }
+.epic-ed { flex-basis: 100%; font-size: 13px; font-weight: 650; color: var(--amb); }
+.epic-ed::before { content: "▣ "; }
+.epic-g { width: 100%; flex: 1; min-height: 0; max-height: 100%; }
+.epic-n { cursor: pointer; }
+.epic-n .epic-s { fill: var(--card); stroke: #4a5866; stroke-width: 1.5; }
+.epic-n:hover .epic-s { stroke: var(--ink); }
+.epic-n.heard .epic-s { fill: #3a6e5c; stroke: var(--grn); }
+.epic-n.sel .epic-s { stroke: var(--amb); stroke-width: 4; }
+.epic-n:focus { outline: none; } .epic-n:focus-visible .epic-s { stroke: var(--amb); stroke-width: 4; stroke-dasharray: 5 3; }
+.epic-t { fill: var(--ink); font: 650 13px system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
+.epic-u { fill: var(--mute); font: 11.5px system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
+.epic-sel { fill: var(--amb); font: 700 11px system-ui, sans-serif; text-anchor: middle; pointer-events: none; }
+.epic-k { fill: var(--mute); font: 11.5px system-ui, sans-serif; }
+.epic-w { stroke: #3a4652; stroke-width: 2; } .epic-m { stroke: #8894a0; stroke-width: 1.6; fill: none; }
+.eedit { min-height: 0; overflow: auto; padding: 8px 14px 24px; }
+.eedit.cmp { opacity: .55; pointer-events: none; }
+.eed-h h3 { margin: 4px 0 2px; font-size: 17px; }
+.ectl { padding: 4px 0 6px; border-bottom: 1px solid #1c242c; }
+.ectl select, .ectl .ename { width: 100%; }
+.ectl .ename { min-height: 44px; font: 15px ui-monospace, monospace; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; box-sizing: border-box; }
+.erng { display: grid; grid-template-columns: minmax(0, 1fr) 5.5em; gap: 8px; align-items: center; }
+.erng input[type=range] { width: 100%; min-height: 32px; }
+.erng input[type=number], .eenv-b input { min-height: 36px; font: 13px ui-monospace, monospace; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; width: 100%; box-sizing: border-box; }
+.eseg { display: flex; flex-wrap: wrap; gap: 4px; }
+.eseg button { flex: 1 1 auto; font-weight: 600 !important; }
+.eseg button.on { background: #2b2140; border-color: var(--pur); box-shadow: inset 0 -3px 0 var(--pur); }
+.eseg button.on::before { content: "✓ "; }
+.esub { margin: 12px 0 2px; font-weight: 700; font-size: 13px; color: var(--grn); text-transform: none; }
+.emore { margin: 6px 0; } .emore > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: #c8ccd4; font-weight: 600; }
+.emx { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; } .emx select { flex: 1 1 14em; min-width: 0; }
+.eenv { margin: 8px 0; background: #0f151b; border: 1px solid #1c242c; border-radius: 10px; padding: 8px 10px; }
+.eenv-t { font-weight: 650; font-size: 13.5px; }
+.eenv-g { width: 100%; height: auto; max-height: 170px; touch-action: none; }
+.eenv-l { fill: none; stroke: var(--blu); stroke-width: 2.5; }
+.eenv-z { stroke: #2b3640; stroke-dasharray: 4 4; }
+.eenv-k { fill: var(--mute); font: 11px system-ui, sans-serif; }
+.eenv-p { cursor: grab; } .eenv-hit { fill: transparent; } .eenv-d { fill: var(--bg); stroke: var(--blu); stroke-width: 2.5; }
+.eenv-p:focus { outline: none; } .eenv-p:focus-visible .eenv-d, .eenv-p:hover .eenv-d { fill: var(--amb); stroke: var(--amb); }
+.eenv-n { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4em, 1fr)); gap: 4px 8px; margin-top: 4px; }
+.eenv-b { display: grid; font-size: 11.5px; color: var(--mute); gap: 2px; }
+.eall, .emulti { overflow: auto; padding: 10px 14px 30px; min-height: 0; grid-row: 3 / span 2; }
+.eallg { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.eallc { background: #0f151b; border: 1px solid #1c242c; border-radius: 10px; padding: 8px 12px; min-width: 0; }
+.eallc h3 { margin: 2px 0 4px; font-size: 15px; }
+.eempty { margin: 30px auto; max-width: 30em; color: #c8ccd4; font-size: 15px; line-height: 1.5; }
+#eaGearDlg { background: #0f151b; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; width: min(640px, 94vw); max-height: 86vh; padding: 12px 16px; }
+#eaGearDlg::backdrop { background: #000a; }
+.dlg-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+@media (max-width: 760px) {
+  .edapp { overflow-y: auto; overflow-x: hidden; grid-template-rows: auto auto auto auto; display: block; }
+  .ebar { gap: 4px; padding: 4px 6px; }
+  .ebar .grow { display: none; }
+  .ebar button, .ebar select { padding: 0 8px; font-size: 12.5px; }
+  .estat { max-width: 100%; flex-basis: 100%; order: -1; }
+  .egrp select { max-width: 9.5em; }
+  .epins { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 6px; }
+  .epin1 { padding: 4px 6px; } .epin1 .ectl-d { display: none; }
+  .emain { display: block; }
+  .epic { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+  .eedit { overflow: visible; }
+  .epic-g { height: auto; max-height: none; }
+}
+@media (prefers-reduced-motion: reduce) { .edapp * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 </style>
 </head>
 <body>
@@ -285,27 +387,7 @@ button.rec.on { background: var(--red); color: var(--bg); box-shadow: none; }
 </div>
 
 <div class="tab" id="edit" hidden>
-<section class="ed">
-  <p class="help" style="color:#c8ccd4;font-size:14.5px;max-width:60em">The voice the FM-1 is playing, every setting at once: each change plays
-     on the FM-1 as you make it, as a turn of its knobs would (play it as you go). <b>Store</b> keeps it in an Internal slot;
-     until then the FM-1 marks it edited and the slot keeps the voice as it was.</p>
-  <div class="eltabs" style="margin-top:0;margin-bottom:12px"><button class="main" id="edVoiceTab">Voice</button><button class="ghost" id="edMultiTab">Multi</button></div>
-  <div class="edbar" id="mBar" hidden>
-    <button class="main" id="mGet" disabled>Edit the multi playing</button>
-    <select id="mPick" disabled></select><button class="ghost" id="mLoad" disabled>Play this multi</button>
-    <span class="grow" style="flex:1"></span>
-    <select id="mTo" disabled></select><button class="main" id="mStore" disabled>Store</button>
-  </div>
-  <div class="edbar" id="edBar">
-    <button class="main" id="edGet" disabled>Edit the voice playing</button>
-    <select id="edPick" disabled></select><button class="ghost" id="edLoad" disabled>Play this one</button>
-    <span class="grow" style="flex:1"></span>
-    <select id="edTo" disabled></select><button class="main" id="edStore" disabled>Store</button>
-  </div>
-  <div class="notes" id="edNotes"></div>
-  <div id="edBody"></div>
-  <div id="mBody" hidden></div>
-</section>
+<section class="ed"><p class="help">The editor opens over the page (the Edit tab): ← Page goes back.</p></section>
 </div>
 
 <div class="tab" id="seq" hidden>
@@ -422,6 +504,33 @@ button.rec.on { background: var(--red); color: var(--bg); box-shadow: none; }
 </footer>
 </div>
 
+<!-- (the one-screen editor: web/installer/editapp.js) -->
+<div id="edApp" class="edapp" hidden>
+  <div class="ebar" role="toolbar" aria-label="Editor">
+    <button type="button" class="ghost" id="eaBack">← Page</button>
+    <span class="estat"><span class="dot" id="eaDot"></span><span id="eaStatus">No FM-1 connected</span></span>
+    <button type="button" class="main" id="eaConnect">Connect FM-1</button>
+    <span class="eseg2" role="group" aria-label="Edit a voice or a multi"><button type="button" id="eaVoiceTab" aria-pressed="true">Voice</button><button type="button" id="eaMultiTab" aria-pressed="false">Multi</button></span>
+    <span class="egrp" id="edBar"><select id="edPick" aria-label="A voice to play" disabled></select><button type="button" class="ghost" id="edLoad" disabled>Play this one</button><button type="button" class="ghost" id="edGet" disabled title="Read the FM-1's voice again" aria-label="Read the FM-1's voice again">↻</button></span>
+    <span class="egrp" id="mBar" hidden><button type="button" class="main" id="mGet" disabled>Edit the multi playing</button><select id="mPick" aria-label="A multi to play" disabled></select><button type="button" class="ghost" id="mLoad" disabled>Play this multi</button><select id="mTo" aria-label="Store as" disabled></select><button type="button" class="main" id="mStore" disabled>Store</button></span>
+    <button type="button" id="eaPlay" title="Play a chord on the FM-1">▶ Play</button>
+    <button type="button" id="eaUndo" disabled>↶ Undo</button><button type="button" id="eaRedo" disabled>↷ Redo</button>
+    <button type="button" id="eaCompare" aria-pressed="false" disabled title="Hear the sound as it was loaded, then your edits again">Compare</button>
+    <span class="egrp" id="edStoreGrp"><select id="edTo" aria-label="Store in" disabled></select><button type="button" class="main" id="edStore" disabled>Store</button></span>
+    <button type="button" id="eaPanic" title="Stop every sounding note">All notes off</button>
+    <span class="grow"></span>
+    <button type="button" id="eaView" aria-pressed="false">All controls</button>
+    <button type="button" id="eaExplain" aria-pressed="true">Explanations: on</button>
+    <button type="button" id="eaGear" aria-label="The FM-1's own settings" title="The FM-1's own settings">⚙</button>
+  </div>
+  <div class="enote" id="edNotes" role="status" aria-live="polite"></div>
+  <div class="epins" id="eaPins" role="group" aria-label="Main controls"></div>
+  <div class="emain" id="eaMain"><div class="epic" id="eaPic"></div><div class="eedit" id="eaEditor" role="region" aria-label="Editor"></div></div>
+  <div class="eall" id="eaAll" hidden></div>
+  <div class="emulti" id="eaMulti" hidden><div id="mBody"></div></div>
+  <dialog id="eaGearDlg" aria-labelledby="eaGearT"><div class="dlg-h"><h3 id="eaGearT">The FM-1's settings</h3><button type="button" id="eaGearClose">Close</button></div><div id="eaGearBody"></div></dialog>
+</div>
+
 <script type="module">
 @LINK@
 
@@ -430,6 +539,8 @@ button.rec.on { background: var(--red); color: var(--bg); box-shadow: none; }
 
 @SEQUENCER@
 @MXPRESETS@
+@DICTCORE@
+@DESCRIPTIONS@
 const PKG_B64 = "@PKG@", TAIL_B64 = "@TAIL@", ROM_B64 = "@ROM@", NAMES = @NAMES@;
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const SPLIT = 184426;          /* (the built-in ROM's first part, as this build's package has it; the FM-1 says it too) */
@@ -712,6 +823,7 @@ function showTab(t) {
   for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === t));
   for (const id of ['install', 'library', 'edit', 'seq', 'waves']) $(id).hidden = id !== t;
   if (t === 'seq') setTimeout(() => sqDraw(), 0);   /* (after the page's script has run: at load, from the address) */
+  setTimeout(() => eaOpen(t === 'edit'), 0);
 }
 for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => { showTab(b.dataset.tab); history.replaceState(null, '', '#' + b.dataset.tab); };
 { const h = location.hash.slice(1); if (['install', 'library', 'edit', 'seq', 'waves'].includes(h)) showTab(h); }
@@ -1032,7 +1144,7 @@ function edButtons() {
     for (let k = 0; k < 64; k++) $('edTo').append(new Option(`to Internal ${slotName(k)}`, k));
   }
   mButtons();
-  if (dev && evk && !atLeast(evk.version, '0.9.22')) $('edNotes').textContent = `The FM-1 runs Evenkeel ${evk.version}: the editor needs 0.9.22 or later (Install).`;
+  if (typeof eaButtons === 'function' && document.getElementById('edApp') && !$('edApp').hidden) eaButtons();
 }
 const smGet = (x, bits) => ((x >> bits) & 1 ? -(x & ((1 << bits) - 1)) : x & ((1 << bits) - 1));
 const smSet = (v, bits) => (v < 0 ? (1 << bits) | Math.min(-v, (1 << bits) - 1) : Math.min(v, (1 << bits) - 1));
@@ -1044,7 +1156,7 @@ const BITS = (o, sh, w, min = 0, max = (1 << w) - 1) => ({ o, min, max, get: r =
 const LIST = (f, labels) => Object.assign(f, { labels });
 const HOLD = o => ({ o, min: 0, max: 63, get: r => 63 - r[o], set: (r, v) => { r[o] = 63 - v; } });
 let edSend = o => { ed.dirty.set(o, true); edFlush(); };
-async function edFlush() {
+let edFlush = async function () {
   if (ed.sending || !ed.dirty.size || !dev) return;
   ed.sending = true;
   try {
@@ -1057,7 +1169,7 @@ async function edFlush() {
     }
   } catch (e) { $('edNotes').textContent = e.message; }
   ed.sending = false;
-}
+};
 function knob(label, f, after) {
   const R = ed.rec, S = edSend;                                   /* (the record and its sender when drawn: a voice's, or the multi's) */
   const row = el('div', 'knob'), lab = el('label', '', label);
@@ -1079,136 +1191,10 @@ function knob(label, f, after) {
 /* (0.9.27) the voice's mod matrix (MX: mxpresets.js): its fields read the empty matrix until one is made; a change
    makes it, then seals it (its check byte) */
 const fwAtLeast = z => !!evk && atLeast(evk.version, '0.9.' + z);
-function MXF(off, sh, w, min, max, signed = false, plus = 0) {
-  const mask = (1 << w) - 1, at = rr => MX.mxAt(rr) + off;
-  const raw = rr => (MX.mxValid(rr) ? rr[at(rr)] : MX.mxBytes(rr)[off]);
-  return { get o() { return at(ed.rec); }, min, max,
-    get: rr => { const x = (raw(rr) >> sh) & mask; return (signed && x > 127 ? x - 256 : x) + plus; },
-    set: (rr, v) => { if (!MX.mxValid(rr)) { MX.mxInit(rr); const a = MX.mxAt(rr); for (let i = 0; i < MX.mxLen(rr); i++) ed.dirty.set(a + i, true); }
-      const o = at(rr); rr[o] = (rr[o] & ~(mask << sh)) | (((v - plus) & mask) << sh); MX.mxSeal(rr);
-      ed.dirty.set(o, true); ed.dirty.set(MX.mxAt(rr) + MX.mxLen(rr) - 1, true); } };
-}
-function matrixCards(r) {
-  const wrap = el('div'), head = el('div', 'edsub');
-  head.append(el('b', '', 'Mod matrix  '), MX.mxDescribe(r).replace(/^Mod matrix: ?/, ''));
-  const tools = el('div', 'row'), sel = document.createElement('select');
-  sel.style.cssText = 'font:13px system-ui,sans-serif;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:4px 6px;max-width:520px';
-  sel.append(new Option('Ready-made…', ''));
-  MX.MX_PRESETS.forEach(p => sel.append(new Option(`${p.name}: ${p.description}`, p.name)));
-  const putAll = m => { const a = MX.mxAt(r); if (m) MX.mxWrite(r, m); else MX.mxClear(r); for (let i = 0; i < MX.mxLen(r); i++) ed.dirty.set(a + i, true); edFlush(); edRender(); };
-  sel.onchange = () => { if (sel.value) putAll(MX.mxPreset(sel.value)); };
-  const rnd = el('button', 'ghost', 'Random'); rnd.onclick = () => putAll(MX.mxRandom(Date.now(), 1));
-  const clr = el('button', 'ghost', 'Clear'); clr.onclick = () => putAll(null);
-  tools.append(sel, rnd, clr);
-  wrap.append(head, tools);
-  const cards = el('div', 'cards'), redo = () => { head.lastChild.textContent = MX.mxDescribe(r).replace(/^Mod matrix: ?/, ''); };
-  for (let k = 0; k < 4; k++) {
-    const o = 2 + 4 * k;
-    cards.append(card(`Route ${k + 1}`, 'var(--grn)', [knob('Source', LIST(MXF(o, 0, 5, 0, 18), MX.MX_SOURCES), redo), knob('Destination', LIST(MXF(o + 1, 0, 4, 0, 9), MX.MX_DESTS), redo),
-      knob('Amount %', MXF(o + 2, 0, 8, -100, 100, true), redo), knob('Curve', LIST(MXF(o, 5, 3, 0, 4), MX.MX_CURVES), redo),
-      knob('Element', LIST(MXF(o + 3, 0, 3, 0, 4), ['Every', '1', '2', '3', '4']), redo), knob('Operator', LIST(MXF(o + 3, 3, 3, 0, 6), ['Every', 'OP1', 'OP2', 'OP3', 'OP4', 'OP5', 'OP6']), redo),
-      knob('Smooth', LIST(MXF(o + 1, 4, 4, 0, 15), MX.MX_SMOOTH), redo)]));
-  }
-  cards.append(card('Tempo LFOs (PLAY\'s tempo, or MIDI clock)', 'var(--blu)', [0, 1].flatMap(k => [knob(`LFO ${k + 1} rate`, LIST(MXF(18 + k, 0, 4, 0, 13), MX.MX_DIVS), redo),
-    knob(`LFO ${k + 1} shape`, LIST(MXF(18 + k, 4, 3, 0, 5), MX.MX_SHAPES), redo), knob(`LFO ${k + 1} restart`, LIST(MXF(18 + k, 7, 1, 0, 1), ['Off', 'At each note']), redo)])));
-  if (MX.mxLen(r) === 57) for (let k = 0; k < 2; k++) {
-    const o = 20 + 18 * k;
-    const rows = [knob('Length', MXF(o, 0, 4, 1, 16, false, 1), redo), knob('Rate', LIST(MXF(o + 1, 0, 8, 0, 13), MX.MX_DIVS), redo), knob('Glide', LIST(MXF(o, 7, 1, 0, 1), ['Off', 'On']), redo)];
-    for (let j = 0; j < 16; j++) rows.push(knob(`Step ${j + 1}`, MXF(o + 2 + j, 0, 8, -100, 100, true), redo));
-    cards.append(card(`Lane ${'AB'[k]}`, 'var(--amb)', rows));
-  } else cards.append(card('Lanes', 'var(--amb)', [el('p', 'edsub', 'A 4FM mono voice has no room for step lanes: its routes and tempo LFOs work as in any voice.')]));
-  wrap.append(cards);
-  return wrap;
-}
 function card(title, color, rows) { const c = el('div', 'card'), h = el('h4'); const q = el('span', 'sq'); q.style.background = color; h.append(q, title); c.append(h, ...rows); return c; }
 const LFOW = ['Triangle', 'Saw down', 'Saw up', 'Square', 'Sine', 'Sample & hold'];
 const FLTM = ['Through', 'Low-pass', 'High-pass'];
-function egRows(base, op) {
-  const r = [];
-  for (let j = 0; j < 4; j++) r.push(knob(`Rate ${j + 1}`, U(base + j, 0, 63)));
-  return r;
-}
-function edRender() {
-  const b = $('edBody'); b.replaceChildren();
-  if (!ed.rec) return;
-  const r = ed.rec, i = ed.info;
-  const head = el('div'); head.append(el('div', 'edname', LIB.voiceName(r) || '(no name)'),
-    el('div', 'edsub', `${auditionFrom ? 'From a file (heard, not stored)' : `${MEMS[i.mem]} ${slotName(i.k)}`} · ${LIB.MODE_NAMES[r[0]] || 'Empty'}${i.multi ? ' · the FM-1 is in multi mode: it plays the part, not this voice' : ''}`));
-  b.append(head);
-  if (!LIB.validMode(r[0])) { b.append(el('p', 'edsub', 'An empty slot: take a voice into it on the FM-1, or put one there in the Library.')); return; }
-  if (r[0] === 10) { b.append(el('p', 'edsub', 'A drum set: its 61 keys are in the table below (wave 113-124: the drum waves).')); }
-  /* the voice's own settings */
-  const nameRow = el('div', 'knob'); const nm = document.createElement('input'); nm.type = 'text'; nm.maxLength = 10; nm.value = LIB.voiceName(r);
-  nm.style.gridColumn = '2 / 4'; nm.className = ''; nm.style.cssText += 'font:13px ui-monospace,monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:3px 6px';
-  nm.oninput = () => { LIB.setVoiceName(r, nm.value); for (let o = 1; o <= 10; o++) ed.dirty.set(o, true); edFlush(); head.firstChild.textContent = nm.value || '(no name)'; };
-  nameRow.append(el('label', '', 'Name'), nm);
-  const cards = el('div', 'cards');
-  cards.append(card('Voice', 'var(--pur)', [nameRow, knob('Volume', U(63, 0, 127)), knob('Bend range', U(40, 0, 12)), knob('Aftertouch bend', SM(41, 4, 12)),
-    knob('Random pitch', U(59, 0, 7)), knob('Portamento', LIST(U(60, 0, 1), ['Full time', 'Fingered'])), knob('Porta time', U(61, 0, 127))]));
-  cards.append(fxCard(r, 11, edSend));
-  b.append(cards);
-  if (r[0] === 10) { b.append(drumTable(r)); return; }
-  if (fwAtLeast(27)) b.append(matrixCards(r));
-  /* the elements */
-  const els = LIB.elementOffsets(r);
-  if (ed.el >= els.length) ed.el = 0;
-  const tabs = el('div', 'eltabs');
-  els.forEach((x, e) => { const t = el('button', e === ed.el ? 'main' : 'ghost', `Element ${e + 1} · ${x.type === 'F' ? 'FM' : 'AWM'}`); t.onclick = () => { ed.el = e; edRender(); }; tabs.append(t); });
-  b.append(tabs);
-  const e = ed.el, x = els[e], w = 66 + 9 * e, s0 = x.at;
-  const ec = el('div', 'cards');
-  ec.append(card('Element', 'var(--amb)', [knob('Level', U(w, 0, 127)), knob('Detune', SM(w + 1, 3, 7)), knob('Note shift', OFS(w + 2, 64, -64, 63)),
-    knob('Lowest note', U(w + 3, 0, 127)), knob('Highest note', U(w + 4, 0, 127)), knob('Softest', U(w + 5, 1, 127)), knob('Hardest', U(w + 6, 1, 127)),
-    knob('Outputs', LIST(BITS(w + 8, 1, 2), ['None', 'Out 1', 'Out 2', 'Both']))]));
-  const c = x.type === 'F' ? s0 + 234 : s0 + 6;                         /* the pitch EG, LFO and filters, by kind */
-  const peg = x.type === 'F' ? c + 1 : c, lfo = x.type === 'F' ? c + 13 : s0 + 18, flt = x.type === 'F' ? s0 + 260 : s0 + 26, res = x.type === 'F' ? s0 + 310 : s0 + 76;
-  ec.append(card('Pitch envelope', 'var(--blu)', [knob('Rate 1', U(peg, 0, 63)), knob('Rate 2', U(peg + 1, 0, 63)), knob('Rate 3', U(peg + 2, 0, 63)), knob('Release rate', U(peg + 3, 0, 63)),
-    knob('Start level', OFS(peg + 4, 64, -64, 63)), knob('Level 1', OFS(peg + 5, 64, -64, 63)), knob('Level 2', OFS(peg + 6, 64, -64, 63)), knob('Level 3', OFS(peg + 7, 64, -64, 63)),
-    knob('Release level', OFS(peg + 8, 64, -64, 63)), knob('Range', LIST(BITS(peg + 9, 0, 2), ['8 octaves', '2 octaves', '1 octave', '1/2 octave']))]));
-  ec.append(card('LFO', 'var(--grn)', [knob('Speed', U(lfo, 0, 99)), knob('Delay', U(lfo + 1, 0, 99)), knob('Pitch depth', U(lfo + 2, 0, 127)), knob('Amp depth', U(lfo + 3, 0, 127)),
-    knob('Filter depth', U(lfo + 4, 0, 127)), knob('Wave', LIST(U(lfo + 5, 0, 5), LFOW)), knob('Phase', U(lfo + 6, 0, 99))]));
-  ec.append(card('Filters', 'var(--red)', [knob('Filter 1', LIST(U(flt, 0, 2), FLTM)), knob('Cutoff 1', U(flt + 1, 0, 127)), knob('Filter 2', LIST(U(flt + 25, 0, 2), FLTM)),
-    knob('Cutoff 2', U(flt + 26, 0, 127)), knob('Resonance', U(res, 0, 99)), knob('Velocity', SM(res + 1, 3, 7))]));
-  if (x.type === 'W') {
-    const waveF = { o: s0 + 1, min: 0, max: 123, get: rr => (rr[s0] === 1 ? 112 + Math.min(11, rr[s0 + 1]) : Math.min(111, rr[s0 + 1])),
-      set: (rr, v) => { if (v >= 112) { rr[s0] = 1; rr[s0 + 1] = v - 112; } else { rr[s0] = 0; rr[s0 + 1] = v; } ed.dirty.set(s0, true); } };
-    ec.prepend(card('Wave', 'var(--blu)', [knob('Wave', LIST(waveF, NAMES.map((n, j) => `${j + 1} ${n}`))), knob('Fine', OFS(s0 + 4, 64, -64, 63)),
-      knob('Fixed pitch', LIST(BITS(s0 + 2, 0, 1), ['Off', 'On'])), knob('Fixed note', U(s0 + 3, 0, 127)), knob('Pitch mod sens', BITS(s0 + 5, 0, 3)),
-      knob('Attack', U(s0 + 80, 0, 63)), knob('Decay 1', U(s0 + 81, 0, 63)), knob('Decay 2', U(s0 + 82, 0, 63)), knob('Decay 3', U(s0 + 83, 0, 63)), knob('Release', U(s0 + 84, 0, 63)),
-      knob('Level 2', U(s0 + 85, 0, 63)), knob('Level 3', U(s0 + 86, 0, 63)), knob('Rate scaling', SM(s0 + 87, 3, 7)), knob('Velocity', SM(s0 + 96, 3, 7))]));
-    b.append(ec); return;
-  }
-  /* an FM element: its algorithm, then its six operators side by side */
-  const wiring = el('div', 'wiring', LIB.wiringText(r, s0));
-  const algF = { o: s0 + 234, min: 1, max: 45, get: rr => rr[s0 + 234] + 1, set: (rr, v) => { LIB.applyAlgorithm(rr, s0, v); for (let o = s0; o < s0 + 235; o++) ed.dirty.set(o, true); } };
-  const algCard = card('Algorithm', 'var(--pur)', [knob('Algorithm', algF, () => { wiring.textContent = LIB.wiringText(r, s0); edRender(); }), wiring]);
-  ec.prepend(algCard);
-  b.append(ec);
-  const cols = [['Level', o => U(o + 27, 0, 127)], ['Coarse', o => U(o + 37, 0, 31)], ['Fine', o => U(o + 38, 0, 99)], ['Fixed', o => LIST(BITS(o + 24, 0, 1), ['ratio', 'fixed'])],
-    ['Detune', o => SM(o + 26, 4, 15)], ['Wave', o => LIST(U(o + 23, 0, 15), Array.from({ length: 16 }, (_, j) => `W${j + 1}`))],
-    ['In 1', o => BITS(o + 21, 0, 3)], ['In 2', o => BITS(o + 21, 3, 3)],
-    ['L0', o => U(o + 14, 0, 63)], ['R1', o => U(o, 0, 63)], ['L1', o => U(o + 6, 0, 63)], ['R2', o => U(o + 1, 0, 63)], ['L2', o => U(o + 7, 0, 63)],
-    ['R3', o => U(o + 2, 0, 63)], ['L3', o => U(o + 8, 0, 63)], ['R4', o => U(o + 3, 0, 63)], ['L4', o => U(o + 9, 0, 63)], ['Hold', o => HOLD(o + 13)],
-    ['RR1', o => U(o + 4, 0, 63)], ['RL1', o => U(o + 10, 0, 63)], ['RR2', o => U(o + 5, 0, 63)], ['RL2', o => U(o + 11, 0, 63)],
-    ['Rate sc', o => SM(o + 15, 3, 7)], ['Velocity', o => SM(o + 17, 3, 7)], ['AMS', o => U(o + 16, 0, 7)], ['PMS', o => BITS(o + 24, 2, 3)],
-    ['P. EG', o => LIST(BITS(o + 24, 1, 1), ['off', 'on'])], ['Key sync', o => LIST(BITS(o + 25, 7, 1), ['free', 'sync'])]];
-  const tw = el('div', 'optblw'), t = el('table', 'optbl'), hr = el('tr');
-  hr.append(el('th', '', 'Operator'), ...cols.map(([n]) => el('th', n === 'L0' || n === 'Rate sc' ? 'grp' : '', n)));
-  t.append(hr);
-  for (let op = 1; op <= 6; op++) {
-    const o = s0 + 39 * (6 - op), tr = el('tr');
-    tr.append(el('td', '', `OP${op}`));
-    for (const [, mk] of cols) {
-      const f = mk(o), td = el('td');
-      if (f.labels) { const sel = document.createElement('select'); f.labels.forEach((tx, j) => sel.append(new Option(tx, String(f.min + j)))); sel.value = String(f.get(r)); sel.onchange = () => { f.set(r, +sel.value); edSend(f.o); }; td.append(sel); }
-      else { const n = document.createElement('input'); n.type = 'number'; n.min = f.min; n.max = f.max; n.value = f.get(r);
-        n.oninput = () => { const v = Math.max(f.min, Math.min(f.max, Math.round(+n.value || 0))); f.set(r, v); edSend(f.o); }; td.append(n); }
-      tr.append(td);
-    }
-    t.append(tr);
-  }
-  tw.append(t); b.append(tw);
-}
+let edRender = () => {};                          /* (the one-screen editor's: editapp.js) */
 /* the effects (a voice's from byte 11, a multi's from 20): mode, the stereo mixes, the four units with their own settings */
 function fxCard(r, base, send) {
   const rows = [];
@@ -1237,48 +1223,10 @@ function fxCard(r, base, send) {
 }
 /* a drum set's 61 keys (C1-C6): wave, level, fine, note shift, pan, outputs, alternate */
 const NOTE = n => ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][n % 12] + (Math.floor(n / 12) - 2);
-function drumTable(r) {
-  const tw = el('div', 'optblw'), t = el('table', 'optbl'), hr = el('tr');
-  hr.append(...['Key', 'Wave', '', 'Level', 'Fine', 'Shift', 'Pan', 'Out 1', 'Out 2', 'Alternate'].map(x => el('th', '', x)));
-  t.append(hr);
-  for (let i = 0; i < 61; i++) {
-    const o = 66 + 7 * i, tr = el('tr');
-    tr.append(el('td', '', NOTE(36 + i)));
-    const waveF = { o: o + 2, min: 1, max: 124, get: rr => (rr[o + 1] === 1 ? 113 + Math.min(11, rr[o + 2]) : Math.min(112, rr[o + 2] + 1)),
-      set: (rr, v) => { if (v > 112) { rr[o + 1] = 1; rr[o + 2] = v - 113; } else { rr[o + 1] = 0; rr[o + 2] = v - 1; } ed.dirty.set(o + 1, true); } };
-    const nm = el('td', 'edsub');
-    const cells = [waveF, U(o + 3, 0, 127), OFS(o + 4, 64, -64, 63), OFS(o + 5, 64, -64, 63), OFS(o + 6, 31, -31, 31), LIST(BITS(o, 0, 1), ['off', 'on']), LIST(BITS(o, 1, 1), ['off', 'on']), LIST(BITS(o, 6, 1), ['off', 'on'])];
-    cells.forEach((f, j) => {
-      const td = el('td');
-      if (f.labels) { const sel = document.createElement('select'); f.labels.forEach((tx, q) => sel.append(new Option(tx, String(q)))); sel.value = String(f.get(r)); sel.onchange = () => { f.set(r, +sel.value); edSend(f.o); }; td.append(sel); }
-      else { const n = document.createElement('input'); n.type = 'number'; n.min = f.min; n.max = f.max; n.value = f.get(r);
-        const show = () => { if (j === 0) nm.textContent = NAMES[f.get(r) - 1] || ''; };
-        n.oninput = () => { const v = Math.max(f.min, Math.min(f.max, Math.round(+n.value || 0))); f.set(r, v); edSend(f.o); show(); }; td.append(n); show(); }
-      tr.append(td); if (j === 0) tr.append(nm);
-    });
-    t.append(tr);
-  }
-  tw.append(t);
-  return tw;
-}
-async function edGet() {
-  busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons();
-  try {
-    ed.info = await editInfo(dev.link); ed.rec = await editRead(dev.link);
-    $('edPick').value = String(ed.info.mem * 64 + ed.info.k); $('edTo').value = String(ed.info.mem === 0 ? ed.info.k : 0);
-    $('edNotes').textContent = '';
-  } catch (e) { $('edNotes').textContent = e.message; }
-  busy = false; buttons(); edRender();
-}
-$('edGet').onclick = edGet;
+let edGet = async () => {};                        /* (editapp.js) */
+$('edGet').onclick = () => edGet();
 /* (0.9.23) the multi: its 16 parts, its effects; changes played at once, Store keeps it */
 const mm = { rec: null, info: null, dirty: new Map(), sending: false };
-function edMode(multi) {
-  $('edVoiceTab').className = multi ? 'ghost' : 'main'; $('edMultiTab').className = multi ? 'main' : 'ghost';
-  $('edBar').hidden = $('edBody').hidden = multi; $('mBar').hidden = $('mBody').hidden = !multi;
-}
-$('edVoiceTab').onclick = () => edMode(false);
-$('edMultiTab').onclick = () => edMode(true);
 function mButtons() {
   const on = !!dev && !busy && !!evk && atLeast(evk.version, '0.9.23');
   for (const id of ['mGet', 'mPick', 'mLoad']) $(id).disabled = !on;
@@ -1380,10 +1328,12 @@ $('edStore').onclick = async () => {
   if (!confirm(`Store ${LIB.voiceName(ed.rec)} in Internal ${slotName(k)}? The voice there now is replaced.`)) return;
   while (ed.sending || ed.dirty.size) { await edFlush(); await new Promise(r => setTimeout(r, 20)); }
   busy = true; while (polling) await new Promise(r => setTimeout(r, 20)); buttons();
-  try { await editStore(dev.link, k); auditionDone(); ed.info = await editInfo(dev.link); $('edNotes').textContent = `Stored in Internal ${slotName(k)}.`; if (lib.img) libNote('The FM-1 changed since it was read here: Read the FM-1 again.'); }
+  try { await editStore(dev.link, k); auditionDone(); ed.info = await editInfo(dev.link); EA.saved = Uint8Array.from(ed.rec); EA.cmp = false; $('edNotes').textContent = `Stored in Internal ${slotName(k)}.`; if (lib.img) libNote('The FM-1 changed since it was read here: Read the FM-1 again.'); }
   catch (e) { $('edNotes').textContent = e.message; }
   busy = false; buttons(); edRender();
 };
+
+@EDITAPP@
 
 /* (0.9.24) the sequencer: a song played from here to the FM-1 (Web MIDI, each event sent ahead at its time), recorded
    from the FM-1's own notes (page command 0x7B op 13), edited with the SY77's jobs, saved as a MIDI file */
