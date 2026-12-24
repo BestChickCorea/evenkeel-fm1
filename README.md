@@ -1,19 +1,89 @@
-# Evenkeel FM1
+<h1 align="center">Evenkeel FM1</h1>
 
-An FM and sample synth for the M-VAVE FM-1 that reads SY77 voice files: Evenkeel's engine rewritten in plain C for the
-FM-1's own firmware, and a browser test bench that runs the same C inside a
-model of the FM-1's limits, so every voice is played, compared and signed off before anything goes on the device. A
-separate project from Evenkeel; the plan is the work order doc (Evenkeel FM1 work order).
+<p align="center"><b>A six-operator FM and sample synth for the M-VAVE FM-1.</b><br>
+Free firmware that you install from a web page, with no tools to download. Try it in your browser first.</p>
 
-Evenkeel FM1 is not affiliated with, made or endorsed by Yamaha or M-VAVE. SY77 is a Yamaha product name, used here
-only to say which voice files it reads.
+<p align="center">
+  <a href="https://bestchickcorea.github.io/evenkeel-fm1/"><img alt="Install it" src="https://img.shields.io/badge/Install_it-in_Chrome_or_Edge-a07cf0?style=for-the-badge"></a>
+  <a href="https://bestchickcorea.github.io/evenkeel-fm1/emulator.html"><img alt="Try the emulator" src="https://img.shields.io/badge/Try_it_first-the_emulator-3fb68b?style=for-the-badge"></a>
+  <a href="https://bestchickcorea.github.io/evenkeel-fm1/guide.html"><img alt="Quick start and guide" src="https://img.shields.io/badge/Quick_start-and_guide-e8a93c?style=for-the-badge"></a>
+  <a href="https://github.com/BestChickCorea/evenkeel-fm1/releases/latest"><img alt="Download the latest release" src="https://img.shields.io/github/v/release/BestChickCorea/evenkeel-fm1?style=for-the-badge&label=Download&color=4a9eed"></a>
+</p>
+
+<p align="center">
+  <a href="https://bestchickcorea.github.io/evenkeel-fm1/emulator.html"><img src="docs/img/panel.png" width="860" alt="The Evenkeel FM1 panel in the emulator, playing a chord, with the FLOW page drawing the voice's operators and its waveform"></a><br>
+  <sub>The emulator runs the same firmware in your browser: click it, then play with your computer keyboard.</sub>
+</p>
+
+<table>
+<tr>
+<td width="33%" valign="top" align="center">
+<a href="https://bestchickcorea.github.io/evenkeel-fm1/"><img src="docs/img/installer.png" alt="The installer page"></a><br>
+<h3><a href="https://bestchickcorea.github.io/evenkeel-fm1/">The installer</a></h3>
+Plug in the FM-1 and click <b>Connect</b>, then <b>Install</b>. It takes about a minute. The same page also has a librarian, a voice editor, a sequencer and your own waves.
+</td>
+<td width="33%" valign="top" align="center">
+<a href="https://bestchickcorea.github.io/evenkeel-fm1/emulator.html"><img src="docs/img/emulator.png" alt="The emulator"></a><br>
+<h3><a href="https://bestchickcorea.github.io/evenkeel-fm1/emulator.html">The emulator</a></h3>
+The whole FM-1 panel with the real firmware. Turn the knobs, open every page and hear every voice, with no FM-1 needed.
+</td>
+<td width="33%" valign="top" align="center">
+<a href="https://bestchickcorea.github.io/evenkeel-fm1/guide.html"><img src="docs/img/guide.png" alt="The quick start and guide"></a><br>
+<h3><a href="https://bestchickcorea.github.io/evenkeel-fm1/guide.html">The guide</a></h3>
+Five minutes to your first sound, then every page, button and setting explained.
+</td>
+</tr>
+</table>
+
+## What it turns the FM-1 into
+
+<img src="docs/img/screens.png" width="440" align="right" alt="Six of the FM-1's screens: HOME, ENV, FLOW, FLT, LFO and SCL">
+
+- **Six-operator FM and sampled sounds**: voices of up to four elements, each one FM or a recorded wave, with filters, envelopes and LFOs.
+- **Three banks of 64 voices**: two banks of factory voices to start from, plus one of your own.
+- **Sixteen-part multis**, with each voice's own effects or one set for the whole multi.
+- **MIDI in over USB or TRS**, or play a USB keyboard plugged straight into the FM-1.
+- **Model synths**: Analog, Wave morph and Synth drum.
+- **PLAY**: hold, an arpeggiator, a Turing machine, a Markov chain and chords. It follows MIDI clock from your DAW.
+- **A mod matrix in every voice**: four routes, with tempo LFOs and step lanes.
+- **Your own WAV files** as waves, sent from the page.
+- **On the FM-1's own keys, knobs and screen**: no computer needed once it's installed.
+
+<br clear="right">
+
+<table>
+<tr>
+<td width="55%"><img src="docs/img/library.png" alt="The librarian on the installer page"></td>
+<td valign="top">
+<h3>A librarian in the browser</h3>
+Open SY77, TG77 and SY99 disks, DX7 and TX81Z SysEx, or Evenkeel backups. Hear any voice before you keep it, then drag it onto a slot. Nothing changes on the FM-1 until you send it.
+<h3>Ask Claude to design a sound</h3>
+<a href="tools/fm1-mcp/README.md"><b>Evenkeel FM1.mcpb</b></a> on the <a href="https://github.com/BestChickCorea/evenkeel-fm1/releases/latest">Releases page</a> lets Claude (or another assistant) play and change the voice on your FM-1, and store it when you ask.
+</td>
+</tr>
+</table>
+
+> **Unofficial firmware, at your own risk.** Evenkeel FM1 isn't made, supported or endorsed by M-VAVE or Yamaha.
+> Each release passes its tests in the emulator and against a simulated FM-1, and it has run on a real FM-1, but not
+> on many. You can always go back: any FM-1 installer puts the stock firmware back (see below). SY77 is a Yamaha
+> product name, used here only to say which voice files it reads.
+
+**Free, and it stays free.** If it gave your FM-1 a second life, you can [buy me a coffee](https://buymeacoffee.com/bestchickcorea). Bug reports and voices you made help just as much.
+
+---
+
+## About this project
+
+Evenkeel FM1 is Evenkeel's engine rewritten in plain C for the FM-1's own firmware. It comes with a browser test bench
+that runs the same C inside a model of the FM-1's limits, so every voice is played, compared and signed off before
+anything goes on the device. It's a separate project from Evenkeel; the plan is in the work order doc (Evenkeel FM1 work order).
 
 ## Installing
 
 Unofficial firmware, at your own risk: not made, supported or endorsed by M-VAVE or Yamaha. Each release passes its
 tests in the emulator and against a simulated FM-1 before it goes out, and it has run on a real FM-1, but not on many.
 
-New to it? The [quick start and guide](https://bestchickcorea.github.io/evenkeel-fm1/guide.html) (also )
+New to it? The [quick start and guide](https://bestchickcorea.github.io/evenkeel-fm1/guide.html)
 gets you playing in five minutes and explains every page.
 
 The easiest way to install: open the installer page at https://bestchickcorea.github.io/evenkeel-fm1/ in Chrome or Edge (or
@@ -62,9 +132,7 @@ sounds the page holds, for other tools.
 - "Flash locked" on the page: Evenkeel couldn't confirm the FM-1's flash chip, so it stores nothing until it can.
   Install again, or go back to stock with the rescue script.
 
-Status: 0.7.1 (rebuild after the 3 Dec workspace loss, from 0.6.2 and what the lost build's pages gave back). Before that 0.6.2, steps 0 to 5 of the work order and the first half of step 6 (the SY77's effects; its own memory
-layout; multi mode; Versilian's CC0 recordings at 512 KB). Next: step 7, the editor on the device and the browser
-librarian.
+Status: 0.9.28 (23 Dec 2026). What changed in each version is listed below, newest first.
 
 ## Claude (or another assistant) at the FM-1's knobs
 
