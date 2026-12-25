@@ -225,6 +225,21 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
 
+## Unreleased (for 0.9.30): elapsed-time checks compared signed
+- Four checks of how long ago something happened compared unsigned against a stamp that can be ahead of the loop's
+  clock. A stamp a millisecond early then wrapped to about 4 billion and read as "long ago". Now
+  `(int32_t)(now - stamp) > N`, so an early stamp counts as recent:
+  - `firmware/main.c`: when the effects come back after an overload, and when Auto takes them back to Full. Both
+    stamps are written in the audio interrupt, which can run after the loop read `now`. It was guarded in practice,
+    since the same interrupt also clears the quiet count those checks need.
+  - `firmware/bsp/chip/usb_host.c`: the hub's 100 ms poll interval, stamped while a hub is set up, after the caller
+    read `now`. An early stamp polled the hub at once instead of 100 ms later.
+- Found from a bug in another FM-1 firmware, where a remote's "the computer has gone" check let go of held buttons
+  mid-press. Evenkeel FM1 has no such check: its link can't press buttons or turn knobs.
+- New test: `firmware/tests/check_elapsed.py`. It finds every stamp taken from the live clock and fails if one is
+  compared unsigned against an earlier clock reading; it fails on 0.9.29. No change to the link, the parameters, the
+  save format or behaviour otherwise.
+
 ## 0.9.29: a one-screen editor that explains itself; the tools on the emulator (24 Dec 2026)
 - **Edit, on one screen.** The installer page's Edit tab opens a workspace that fits the window (1440×800 with no
   scrolling; it stacks on a phone):
@@ -947,6 +962,8 @@ Evenkeel's files the desktop tools use (core/FmEngine, FmAlgorithms, WmWaves).
   Evenkeel's transfers; `web/installer/test_install.mjs` installs, sends the sounds, backs up and restores against
   it (the flash after it: the app area exactly the package's, the app decrypting to app.bin, the tail in place, the
   head untouched); the page itself was driven against it the same way in a browser.
+- `firmware/tests/check_elapsed.py` (0.9.30): every stamp taken from the live clock compared signed against an earlier
+  clock reading (a stamp ahead of the loop's `now` reads as recent, not as long ago).
 - First things to check on a unit: that it starts (the r3 floating point, the screen), the load with busy voices
   and multis, the keys' and encoders' mapping (felucca-bsp's measured table), the sounds' transfer.
 

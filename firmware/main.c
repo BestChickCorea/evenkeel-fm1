@@ -1114,7 +1114,9 @@ static void app_main(void)
             /* (0.9.14) the effects come back (emptied) and Auto goes back to Full only in silence: done under a held
                chord, the reverb's tail vanished, and near the limit it went to Light and back again every few s */
             const int silent = evkp_active_elements(&fm1.synth, 0, 0) == 0;
-            if (fm1.fxBypass && silent && audio_light > 1000u && now - fx_off_at > 3000u && now - last_up > 3000u) {
+            /* (0.9.30) fx_off_at and fx_light_at are stamped in the audio interrupt, which can run after this loop read
+               `now`: a stamp 1 ms ahead. Compared signed, so it counts as just now (unsigned, it wrapped to weeks ago) */
+            if (fm1.fxBypass && silent && audio_light > 1000u && (int32_t)(now - fx_off_at) > 3000 && now - last_up > 3000u) {
                 /* the effects back, emptied (what they held is old) */
                 last_up = now;
                 audio_lock(1); evkp_fx_reset(&fm1.fx); fm1.fxBypass = 0; audio_lock(0);
@@ -1122,7 +1124,7 @@ static void app_main(void)
                 last_up = now;                      /* (a voice back every 2 quiet seconds) */
                 audio_lock(1); evkp_set_limits(&fm1.synth, lim + 1, fm1.synth.limitWm + 1); audio_lock(0);
             } else if (fm1.fxAutoLight && silent && !fm1.fxBypass && lim >= 16 && fm1.synth.limitWm >= 16 && audio_light > 1500u &&
-                       now - fx_light_at > 6000u && now - last_up > 3000u) {
+                       (int32_t)(now - fx_light_at) > 6000 && now - last_up > 3000u) {
                 /* (0.9.7) Auto: Full again last, once every voice is back and the load has stayed low a while (about
                    4 s under 60 %: Full adds about half as much again of the effects' time) */
                 last_up = now;

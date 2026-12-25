@@ -758,13 +758,15 @@ static void uh_release(void)                            /* the next poll starts 
  * polled; a new MIDI device there starts in the free slot. A port the first scan found a device on and left
  * (uh.hub_left: its change bit already read) is looked at first. A drive's session (FELUCCA_USB_HOST_MSC) has no
  * second device. */
+/* (Evenkeel FM1 0.9.30) uh.hub_poll_ms can be stamped from fm1_ms while a hub is set up, after the caller read `now`:
+ * up to the setup's length ahead of it. Its checks are signed, so such a stamp counts as recent (unsigned, it wrapped). */
 static void uh_multi_task(uint32_t now)
 {
     uint8_t b[4], p, left = 0;
     uint32_t slot;
     uh_midi_t m;
     if (!FELUCCA_USB_HOST_HUB || !FELUCCA_USB_HOST_MIDI || !uh.hub_addr || !uh.hub_ports ||
-        (uint32_t)(now - uh.hub_poll_ms) < 100u)
+        (int32_t)(now - uh.hub_poll_ms) < 100)
         return;
 #if FELUCCA_USB_HOST_MSC
     if (uh.msc)
@@ -879,7 +881,7 @@ static void usb_host_task(uint32_t now)
     }
     uh.line_idle = 0;
     if (uh.tried) {
-        if (FELUCCA_USB_HOST_HUB && uh.hub_addr && uh.hub_ports && (uint32_t)(now - uh.hub_poll_ms) >= 100u) {
+        if (FELUCCA_USB_HOST_HUB && uh.hub_addr && uh.hub_ports && (int32_t)(now - uh.hub_poll_ms) >= 100) {
             uint8_t b[4], p = uh.hub_poll_port;
             uh_midi_t m;
             uh.hub_poll_ms = now;
