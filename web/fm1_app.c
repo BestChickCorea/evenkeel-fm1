@@ -65,7 +65,7 @@ EXPORT(render) void render(int n) { evkp_fm1_render(&fm1, n); }
  * identity and frames), the page's transfers (firmware/evk_page.c) and its editor (firmware/evk_edit.c), on this
  * instrument's state. What needs the FM-1's flash (installing, the sounds, your own waves) is refused. */
 #ifndef EVK_VERSION
-#define EVK_VERSION 0, 9, 29
+#define EVK_VERSION 0, 9, 30
 #endif
 #define FELUCCA_ID "FM-1_7073"
 static uint8_t link_in[2048], link_out[8192], link_frame[1024], link_ready;

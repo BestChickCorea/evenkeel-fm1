@@ -132,7 +132,7 @@ sounds the page holds, for other tools.
 - "Flash locked" on the page: Evenkeel couldn't confirm the FM-1's flash chip, so it stores nothing until it can.
   Install again, or go back to stock with the rescue script.
 
-Status: 0.9.29 (24 Dec 2026). What changed in each version is listed below, newest first.
+Status: 0.9.30 (24 Dec 2026). What changed in each version is listed below, newest first.
 
 ## Claude (or another assistant) at the FM-1's knobs
 
@@ -225,7 +225,7 @@ cmake -S . -B build -DEVENKEEL_DIR=../evenkeel && cmake --build build -j4
 The bench: `web/build.sh pocket.ekpr voices.ekpb report.json bench/index.html`, then the takes beside it as
 `bench/ref/NNN.mp3`.
 
-## Unreleased (for 0.9.30): elapsed-time checks compared signed
+## 0.9.30: elapsed-time checks compared signed (24 Dec 2026)
 - Four checks of how long ago something happened compared unsigned against a stamp that can be ahead of the loop's
   clock. A stamp a millisecond early then wrapped to about 4 billion and read as "long ago". Now
   `(int32_t)(now - stamp) > N`, so an early stamp counts as recent:
